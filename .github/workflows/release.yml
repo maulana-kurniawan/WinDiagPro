@@ -202,17 +202,18 @@ jobs:
 
           $sizeMb = [Math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
 
-          $buildInfo = @"
-
----
-### Build Info
-- **App:** ``WinDiag Pro`` (WinUI 3 Native • Windows App SDK Self-Contained)
-- **Version:** ``${{ steps.version.outputs.version_name }}`` (``${{ steps.version.outputs.file_version }}``)
-- **Platform:** ``Windows 10/11 (win-x64)``
-- **Package:** ``$zipName`` ($sizeMb MB)
-- **SHA-256:** ``$hash``
-- **Antivirus Safety:** Zero third-party kernel drivers (no ``WinRing0``)
-"@
+          $buildLines = @(
+            "",
+            "---",
+            "### Build Info",
+            "- **App:** ``WinDiag Pro`` (WinUI 3 Native • Windows App SDK Self-Contained)",
+            "- **Version:** ``${{ steps.version.outputs.version_name }}`` (``${{ steps.version.outputs.file_version }}``)",
+            "- **Platform:** ``Windows 10/11 (win-x64)``",
+            "- **Package:** ``$zipName`` ($sizeMb MB)",
+            "- **SHA-256:** ``$hash``",
+            "- **Antivirus Safety:** Zero third-party kernel drivers (no ``WinRing0``)"
+          )
+          $buildInfo = ($buildLines -join "`n") + "`n"
           [System.IO.File]::AppendAllText((Join-Path $PWD "release_notes.md"), $buildInfo, [System.Text.UTF8Encoding]::new($false))
 
           "zip_file=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
