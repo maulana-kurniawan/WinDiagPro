@@ -1,0 +1,22 @@
+# Build outputs
+bin/
+obj/
+dist/
+out/
+publish/
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vscode/
+
+# NuGet / Logs / Temp
+*.nupkg
+*.snupkg
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini

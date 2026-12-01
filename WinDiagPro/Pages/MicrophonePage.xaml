@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinDiagPro.Pages.MicrophonePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="28,20,28,32" Spacing="18" MaxWidth="1220">
+
+            <!-- Header -->
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="38" Height="38" CornerRadius="10" Background="#2814B8A6" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE720;" FontSize="18" Foreground="#2DD4BF" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Diagnostik Mikrofon" Style="{StaticResource PageTitleStyle}" />
+                        <TextBlock Text="Pantau gelombang suara real-time, level dB, rekam &amp; putar ulang suara untuk cek kejernihan mikrofon." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ComboBox x:Name="MicComboBox" Width="280" PlaceholderText="Pilih Perangkat Mikrofon" SelectionChanged="MicComboBox_SelectionChanged" />
+                    <Button Click="RefreshMics_Click" ToolTipService.ToolTip="Muat Ulang Mikrofon">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Live Oscilloscope & dBFS Meter Stage -->
+            <Border Style="{StaticResource DiagCardStyle}" Padding="20">
+                <StackPanel Spacing="14">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border x:Name="MicLiveBadge" Background="#2822C55E" CornerRadius="6" Padding="9,3">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse x:Name="MicLiveDot" Width="8" Height="8" Fill="#94A3B8" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="MicLiveStatusText" Text="Standby" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="MicFormatText" Text="Format: -" FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Border x:Name="VoiceDetectedBadge" Background="#2494A3B8" CornerRadius="6" Padding="10,3">
+                                <TextBlock x:Name="VoiceDetectedText" Text="Coba berbicara ke mikrofon..." FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                            </Border>
+                            <TextBlock x:Name="DbReadoutText" Text="-60,0 dB" FontFamily="Consolas" FontSize="16" FontWeight="Bold" Foreground="#2DD4BF" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Oscilloscope Waveform Canvas -->
+                    <Border Height="190" CornerRadius="12" Background="#FF090F1D" BorderBrush="#2EFFFFFF" BorderThickness="1">
+                        <Grid>
+                            <!-- Center reference line -->
+                            <Line X1="0" Y1="95" X2="1200" Y2="95" Stroke="#24FFFFFF" StrokeThickness="1" StrokeDashArray="4,4" />
+                            <Canvas x:Name="WaveformCanvas" SizeChanged="WaveformCanvas_SizeChanged">
+                                <Polyline x:Name="WaveformLine" Stroke="#2DD4BF" StrokeThickness="2.5" StrokeLineJoin="Round" />
+                            </Canvas>
+                        </Grid>
+                    </Border>
+
+                    <!-- Level Meter Bar -->
+                    <StackPanel Spacing="6">
+                        <Grid>
+                            <TextBlock Text="LEVEL INPUT MIKROFON" FontSize="10.5" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
+                            <TextBlock x:Name="PeakPercentText" Text="0% (Peak: 0%)" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="#2DD4BF" />
+                        </Grid>
+                        <Border Height="18" CornerRadius="9" Background="#20FFFFFF" Padding="2">
+                            <Grid x:Name="MeterTrackGrid">
+                                <Border x:Name="MeterFillBar" HorizontalAlignment="Left" Width="4" CornerRadius="7">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#22C55E" Offset="0" />
+                                            <GradientStop Color="#2DD4BF" Offset="0.55" />
+                                            <GradientStop Color="#F59E0B" Offset="0.82" />
+                                            <GradientStop Color="#F43F5E" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Action Cards: Capture / Record / Playback / Monitor -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.25*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Record & Playback Voice Test -->
+                <Border Grid.Column="0" Style="{StaticResource DiagCardStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Rekam &amp; Putar Ulang Uji Suara" Style="{StaticResource SectionHeaderStyle}" />
+                        <TextBlock Text="Rekam suara Anda beberapa detik lalu putar ulang untuk memastikan audio jernih, tanpa kresek, dan volume memadai." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="ToggleMicBtn" Grid.Column="0" Click="ToggleMicBtn_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Padding="12,12" CornerRadius="9">
+                                <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                                    <FontIcon x:Name="ToggleMicIcon" Glyph="&#xE720;" FontSize="14" />
+                                    <TextBlock x:Name="ToggleMicText" Text="Mulai Tes Mic" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="RecordBtn" Grid.Column="1" Click="RecordBtn_Click" IsEnabled="False" HorizontalAlignment="Stretch" Padding="12,12" CornerRadius="9" Background="#28F43F5E" BorderBrush="#88F43F5E">
+                                <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                                    <FontIcon x:Name="RecordIcon" Glyph="&#xE7C8;" FontSize="14" Foreground="#FB7185" />
+                                    <TextBlock x:Name="RecordBtnText" Text="Rekam Suara" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="PlayBtn" Grid.Column="2" Click="PlayBtn_Click" IsEnabled="False" HorizontalAlignment="Stretch" Padding="12,12" CornerRadius="9" Background="#2822C55E" BorderBrush="#8822C55E">
+                                <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                                    <FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontSize="14" Foreground="#4ADE80" />
+                                    <TextBlock x:Name="PlayBtnText" Text="Putar Rekaman" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <TextBlock x:Name="RecordStatusText" Text="Klik 'Mulai Tes Mic' untuk mengaktifkan mikrofon." FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Live Monitor & Verdict -->
+                <Border Grid.Column="1" Style="{StaticResource DiagCardStyle}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Monitor Langsung &amp; Konfirmasi" Style="{StaticResource SectionHeaderStyle}" />
+
+                        <ToggleSwitch x:Name="LiveMonitorToggle"
+                                      Header="Dengarkan Suara Langsung (Loopback)"
+                                      OnContent="Aktif (Gunakan headset agar tidak feedback)"
+                                      OffContent="Mati"
+                                      IsOn="False"
+                                      Toggled="LiveMonitorToggle_Toggled" />
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Click="MarkPass_Click" HorizontalAlignment="Stretch" Padding="10,9" Background="#2822C55E" BorderBrush="#6622C55E" CornerRadius="8">
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                    <FontIcon Glyph="&#xE73E;" FontSize="13" Foreground="#4ADE80" />
+                                    <TextBlock Text="Mikrofon Normal" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1" Click="MarkFail_Click" HorizontalAlignment="Stretch" Padding="10,9" Background="#28F43F5E" BorderBrush="#66F43F5E" CornerRadius="8">
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                    <FontIcon Glyph="&#xE711;" FontSize="13" Foreground="#FB7185" />
+                                    <TextBlock Text="Bermasalah" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <InfoBar x:Name="MicInfoBar" IsOpen="False" Severity="Error" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>
