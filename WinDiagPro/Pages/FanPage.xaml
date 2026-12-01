@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinDiagPro.Pages.FanPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel Padding="26,20,26,32" Spacing="18" HorizontalAlignment="Stretch">
+
+            <!-- Header -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Width="38" Height="38" CornerRadius="10" Background="#2806B6D4">
+                        <Viewbox Width="20" Height="20">
+                            <PathIcon Foreground="#22D3EE" Data="M12,10.5 A1.5,1.5 0 1,1 12,13.5 A1.5,1.5 0 1,1 12,10.5 M12,2 C15.2,2 16.5,5.5 14,8.8 C13.3,9.7 12.6,10 12,10 C10.4,10 9.6,8.2 9.6,5.5 C9.6,3.5 10.6,2 12,2 M22,12 C22,15.2 18.5,16.5 15.2,14 C14.3,13.3 14,12.6 14,12 C14,10.4 15.8,9.6 18.5,9.6 C20.5,9.6 22,10.6 22,12 M12,22 C8.8,22 7.5,18.5 10,15.2 C10.7,14.3 11.4,14 12,14 C13.6,14 14.4,15.8 14.4,18.5 C14.4,20.5 13.4,22 12,22 M2,12 C2,8.8 5.5,7.5 8.8,10 C9.7,10.7 10,11.4 10,12 C10,13.6 8.2,14.4 5.5,14.4 C3.5,14.4 2,13.4 2,12 Z" />
+                        </Viewbox>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="PageTitleText" Text="Cooling &amp; Fan Diagnostics" Style="{StaticResource PageTitleStyle}" />
+                        <TextBlock x:Name="PageSubtitleText" Text="Detect physical cooling fans, monitor real-time temperatures &amp; RPM, and run spin-up tests." Style="{StaticResource MutedCaptionStyle}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="ResetAutoAllBtn" Click="ResetAutoAll_Click" CornerRadius="8" Padding="12,8" ToolTipService.ToolTip="Restore all fans to BIOS/EC auto control">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE777;" FontSize="13" />
+                            <TextBlock x:Name="ResetAutoAllBtnText" Text="Reset All Auto" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RefreshFansBtn" Click="RefreshFans_Click" Style="{StaticResource AccentButtonStyle}" CornerRadius="8" Padding="14,8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                            <TextBlock x:Name="RefreshFansBtnText" Text="Refresh Sensors" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Telemetry Notice / Admin Prompt -->
+            <InfoBar x:Name="FanTelemetryInfoBar" IsOpen="False" Severity="Informational">
+                <InfoBar.ActionButton>
+                    <Button x:Name="FanElevateBtn" Content="Enable Admin Mode" Click="FanElevateBtn_Click" Visibility="Collapsed" />
+                </InfoBar.ActionButton>
+            </InfoBar>
+
+            <!-- Summary KPI Strip -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource DiagCardStyle}" Padding="16">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="KpiDetectedFansLabel" Text="DETECTED FANS" FontSize="10.5" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
+                        <TextBlock x:Name="FanCountHeroText" Text="0 Fans" FontSize="26" FontWeight="Bold" Foreground="#22D3EE" />
+                        <TextBlock x:Name="FanCountSubText" Text="Scanning sensors..." Style="{StaticResource MutedCaptionStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource DiagCardStyle}" Padding="16">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="KpiHighestSpeedLabel" Text="HIGHEST SPEED" FontSize="10.5" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
+                        <TextBlock x:Name="MaxRpmHeroText" Text="-- RPM" FontSize="26" FontWeight="Bold" Foreground="#4ADE80" />
+                        <TextBlock x:Name="MaxRpmSubText" Text="Real-time RPM sensor" Style="{StaticResource MutedCaptionStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource DiagCardStyle}" Padding="16">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="KpiPeakTempLabel" Text="PEAK SYSTEM TEMP" FontSize="10.5" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
+                        <TextBlock x:Name="PeakTempHeroText" Text="-- °C" FontSize="26" FontWeight="Bold" Foreground="#FBBF24" />
+                        <TextBlock x:Name="PeakTempSubText" Text="CPU / GPU / ACPI Sensors" Style="{StaticResource MutedCaptionStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="3" Style="{StaticResource DiagCardStyle}" Padding="16">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="KpiPwmControlLabel" Text="FAN PWM CONTROL" FontSize="10.5" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
+                        <TextBlock x:Name="PwmSupportHeroText" Text="-" FontSize="20" FontWeight="Bold" />
+                        <TextBlock x:Name="PwmSupportSubText" Text="Speed control status" Style="{StaticResource MutedCaptionStyle}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Individual Fan Cards Container -->
+            <StackPanel Spacing="10">
+                <TextBlock x:Name="FanListHeadingText" Text="Detected Fans &amp; Individual Spin Tests" Style="{StaticResource SectionHeaderStyle}" />
+                <StackPanel x:Name="FanCardsContainer" Spacing="12" />
+            </StackPanel>
+
+            <!-- Safe Thermal Spin-Up Test & Live Temperature Sensors -->
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource DiagCardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE945;" FontSize="16" Foreground="#F59E0B" />
+                            <TextBlock x:Name="ThermalSpinHeadingText" Text="Safe Thermal Fan Spin-Up Test (15 Seconds)" Style="{StaticResource SectionHeaderStyle}" />
+                        </StackPanel>
+                        <TextBlock x:Name="ThermalSpinDescText" Text="On many modern laptops, BIOS/EC firmware locks manual PWM speed control. Use this test to apply a controlled 15-second CPU load (auto thermal cutoff at 86°C) so you can safely hear and verify fan ramp-up response." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="ThermalSpinBtn" Grid.Column="0" Click="ThermalSpinBtn_Click" Style="{StaticResource AccentButtonStyle}" CornerRadius="8" Padding="16,10">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon x:Name="ThermalSpinIcon" Glyph="&#xE768;" FontSize="13" />
+                                    <TextBlock x:Name="ThermalSpinBtnText" Text="Start Thermal Spin Test" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                <ProgressBar x:Name="ThermalSpinProgress" Maximum="15" Value="0" Height="8" CornerRadius="4" Foreground="#F59E0B" />
+                                <TextBlock x:Name="ThermalSpinStatusText" Text="Ready — thermal safety guard active (max 86°C)" FontSize="11.5" Foreground="{ThemeResource SubtleTextBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource DiagCardStyle}">
+                    <StackPanel Spacing="10">
+                        <TextBlock x:Name="ThermalSensorsHeadingText" Text="Real-Time Temperature Sensors" Style="{StaticResource SectionHeaderStyle}" />
+                        <StackPanel x:Name="ThermalSensorsList" Spacing="6" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>

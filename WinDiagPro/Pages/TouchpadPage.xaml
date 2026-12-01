@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="WinDiagPro.Pages.TouchpadPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer x:Name="PageScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel Padding="26,20,26,28" Spacing="14" HorizontalAlignment="Stretch">
+
+            <!-- Header -->
+            <Grid ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="38" Height="38" CornerRadius="10" Background="#28EC4899" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xEFA5;" FontSize="18" Foreground="#F472B6" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="PageTitleText" Text="1:1 Touchpad Diagnostics (Green Overlay)" Style="{StaticResource PageTitleStyle}" />
+                        <TextBlock x:Name="PageSubtitleText" Text="Swipe across your entire physical touchpad — working areas light up GREEN. Cursor hides automatically during testing (press ESC to show cursor)." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+
+                <Button Grid.Column="1" Click="ResetTouchpad_Click" CornerRadius="8" Padding="14,8" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        <TextBlock x:Name="ResetTestBtnText" Text="Reset Test" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- Compact Live Capture Status Banner (no clutter toggles — 1:1 + OS Gesture Guard always default) -->
+            <Border x:Name="CaptureStatusBanner" Background="#2422C55E" BorderBrush="#664ADE80" BorderThickness="1" CornerRadius="10" Padding="14,9">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="CaptureStatusDot" Width="10" Height="10" CornerRadius="5" Background="#22C55E" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               x:Name="CaptureStatusText"
+                               Text="Siap Tes 1:1 — Sentuh touchpad fisik Anda untuk langsung menyembunyikan kursor • Tekan ESC untuk memunculkan kursor kembali."
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="#4ADE80"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+
+                    <Border Grid.Column="2" Background="#280F172A" CornerRadius="6" Padding="9,4" VerticalAlignment="Center">
+                        <TextBlock x:Name="GestureGuardStatusBadge" Text="Proteksi Gestur 3/4/5 Jari Aktif" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" />
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Main Two-Column Layout: Realistic Touchpad Surface + Telemetry Sidebar -->
+            <Grid ColumnSpacing="18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.6*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Interactive Touchpad Chassis -->
+                <Border Grid.Column="0" Style="{StaticResource DiagCardStyle}" Padding="16">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="HidStatusDot" Width="9" Height="9" CornerRadius="5" Background="#22C55E" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" x:Name="TouchpadDeviceLabel" Text="Mendeteksi Touchpad..." FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Grid.Column="1" x:Name="LiveCoordText" Text="X: 0.00  Y: 0.00  •  0 Jari" FontFamily="Consolas" FontSize="12" Foreground="#4ADE80" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Realistic Aluminum/Glass Touchpad Frame -->
+                        <Border CornerRadius="16" Background="#FF0B1120" BorderBrush="#48FFFFFF" BorderThickness="2" Padding="10">
+                            <Grid RowSpacing="8">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="340" />
+                                    <RowDefinition Height="58" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Main Touch Surface with 12x8 Green Coverage Overlay + Live Multi-Finger Dots -->
+                                <Grid x:Name="TouchSurfaceContainer"
+                                      Grid.Row="0"
+                                      CornerRadius="12"
+                                      Background="#FF111827"
+                                      BorderBrush="#2EFFFFFF"
+                                      BorderThickness="1"
+                                      PointerPressed="TouchSurface_PointerPressed"
+                                      SizeChanged="TouchSurfaceContainer_SizeChanged">
+
+                                    <!-- 12x8 Zone Overlay Grid -->
+                                    <Grid x:Name="ZoneOverlayGrid" IsHitTestVisible="False" />
+
+                                    <!-- Live Trail & Finger Dots Canvas -->
+                                    <Canvas x:Name="TouchOverlayCanvas" IsHitTestVisible="False">
+                                        <Polyline x:Name="GreenTrailPolyline" Stroke="#BB4ADE80" StrokeThickness="4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    </Canvas>
+
+                                    <!-- Subtle Center Guide Watermark -->
+                                    <StackPanel x:Name="SurfaceHintOverlay" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Opacity="0.5" Spacing="4">
+                                        <FontIcon Glyph="&#xEFA5;" FontSize="32" Foreground="#94A3B8" />
+                                        <TextBlock x:Name="WatermarkTitleText" Text="Swipe across the entire physical touchpad from corner to corner" FontSize="13" FontWeight="SemiBold" Foreground="#CBD5E1" HorizontalAlignment="Center" />
+                                        <TextBlock x:Name="WatermarkSubText" Text="Cursor hides automatically during 1:1 testing — press ESC anytime to restore cursor" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="460" />
+                                    </StackPanel>
+
+                                    <!-- Live Scroll / Gesture Indicator Pill inside pad -->
+                                    <Border x:Name="LiveActivityPill"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Top"
+                                            Margin="0,10,0,0"
+                                            Background="#CC0F172A"
+                                            BorderBrush="#804ADE80"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="12,5"
+                                            Visibility="Collapsed"
+                                            IsHitTestVisible="False">
+                                        <TextBlock x:Name="LiveActivityText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#4ADE80" />
+                                    </Border>
+                                </Grid>
+
+                                <!-- Bottom Left & Right Click Pad Buttons -->
+                                <Grid Grid.Row="1" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border x:Name="LeftClickZone"
+                                            Grid.Column="0"
+                                            CornerRadius="10"
+                                            Background="#FF1E293B"
+                                            BorderBrush="#38FFFFFF"
+                                            BorderThickness="1.5"
+                                            PointerPressed="LeftClickZone_PointerPressed">
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                                            <FontIcon x:Name="LeftClickIcon" Glyph="&#xE962;" FontSize="15" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="LeftClickLabel" Text="KLIK KIRI (L)" FontWeight="Bold" FontSize="13" Foreground="#E2E8F0" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border x:Name="RightClickZone"
+                                            Grid.Column="1"
+                                            CornerRadius="10"
+                                            Background="#FF1E293B"
+                                            BorderBrush="#38FFFFFF"
+                                            BorderThickness="1.5"
+                                            PointerPressed="RightClickZone_PointerPressed">
+                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                                            <FontIcon x:Name="RightClickIcon" Glyph="&#xE962;" FontSize="15" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="RightClickLabel" Text="KLIK KANAN (R)" FontWeight="Bold" FontSize="13" Foreground="#E2E8F0" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Right Sidebar: Coverage Progress & Gesture Checklist -->
+                <StackPanel Grid.Column="1" Spacing="12">
+                    <Border Style="{StaticResource DiagCardStyle}" Padding="15">
+                        <StackPanel Spacing="8">
+                            <Grid>
+                                <TextBlock x:Name="CoverageHeadingText" Text="Normal Area Coverage" Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock x:Name="CoveragePercentText" Text="0%" FontSize="22" FontWeight="Bold" Foreground="#4ADE80" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ProgressBar x:Name="CoverageProgressBar" Maximum="100" Value="0" Height="9" CornerRadius="5" Foreground="#22C55E" />
+                            <TextBlock x:Name="ZoneCountText" Text="0 / 96 touch zones lit green" Style="{StaticResource MutedCaptionStyle}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource DiagCardStyle}" Padding="15">
+                        <StackPanel Spacing="8">
+                            <TextBlock x:Name="ChecklistHeadingText" Text="Automatic Gesture &amp; Button Detection" Style="{StaticResource SectionHeaderStyle}" />
+                            <StackPanel x:Name="GestureChecklistPanel" Spacing="7" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource DiagCardStyle}" Padding="14">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="HowToHeadingText" Text="How to Run 1:1 Test" FontSize="13.5" FontWeight="SemiBold" />
+                            <TextBlock x:Name="HowToLine1Text" Text="• Touch the pad directly to hide the cursor and track 1–5 fingers with true 1:1 precision." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="HowToLine2Text" Text="• Try 2-finger scroll, 3–4 finger swipes/taps, and left/right clicks. Press ESC anytime to restore cursor." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+        </StackPanel>
+    </ScrollViewer>
+</Page>
