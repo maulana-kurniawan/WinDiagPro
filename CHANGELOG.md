@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada **WinDiag Pro** dicatat pada file ini.
 
+## [1.0.1] - 2026-12-03
+
+### Changes
+- init
+
 ## [1.0.0] - 2026-12-01
 
 ### Added
