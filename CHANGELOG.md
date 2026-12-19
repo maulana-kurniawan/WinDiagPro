@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada **WinDiag Pro** dicatat pada file ini.
 
+## [1.0.2] - 2026-12-19
+
+### Changes
+- fix(ui): make Keyboard, Touchpad, Battery, Storage, and Fan pages responsive
+- fix(ui): make Dashboard, Speaker, Microphone, and Camera pages responsive
+- feat(layout): add ResponsiveLayoutHelper and text-wrapping shared styles
+- fix(sidebar): center collapsed sidebar icons and add DPI-aware responsive shell
+- fix(audio): keep speaker Stop button active when switching channels
+
 ## [1.0.1] - 2026-12-03
 
 ### Changes
