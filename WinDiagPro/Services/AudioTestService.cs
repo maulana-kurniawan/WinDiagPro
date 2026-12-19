@@ -33,6 +33,7 @@ public sealed class AudioTestService : IDisposable
     private WasapiOut? _output;
     private StereoDiagnosticWaveProvider? _provider;
     private readonly object _lock = new();
+    private long _playbackGeneration;
 
     public event Action<float, float, SpeakerChannelMode>? LevelsUpdated;
     public event Action? PlaybackStopped;
@@ -73,10 +74,13 @@ public sealed class AudioTestService : IDisposable
 
     public void StartTest(string? deviceId, SpeakerChannelMode channel, TestToneType tone, float volume, double? durationSeconds = null)
     {
-        Stop();
+        // Stop any existing stream silently without firing PlaybackStopped so UI Stop button stays active during channel switches
+        StopInternal(raiseStoppedEvent: false);
 
         lock (_lock)
         {
+            long gen = Interlocked.Increment(ref _playbackGeneration);
+
             MMDevice? selectedDevice = null;
             using (var enumerator = new MMDeviceEnumerator())
             {
@@ -89,10 +93,22 @@ public sealed class AudioTestService : IDisposable
 
             ActiveChannel = channel;
             _provider = new StereoDiagnosticWaveProvider(48000, channel, tone, volume, durationSeconds);
-            _provider.LevelsComputed += (l, r, currentCh) => LevelsUpdated?.Invoke(l, r, currentCh);
+            _provider.LevelsComputed += (l, r, currentCh) =>
+            {
+                if (Volatile.Read(ref _playbackGeneration) == gen)
+                {
+                    LevelsUpdated?.Invoke(l, r, currentCh);
+                }
+            };
             _provider.Completed += () =>
             {
-                Task.Run(Stop);
+                Task.Run(() =>
+                {
+                    if (Volatile.Read(ref _playbackGeneration) == gen)
+                    {
+                        Stop();
+                    }
+                });
             };
 
             _output = new WasapiOut(selectedDevice, AudioClientShareMode.Shared, true, 50);
@@ -136,11 +152,14 @@ public sealed class AudioTestService : IDisposable
         }
     }
 
-    public void Stop()
+    public void Stop() => StopInternal(raiseStoppedEvent: true);
+
+    private void StopInternal(bool raiseStoppedEvent)
     {
         bool wasPlaying;
         lock (_lock)
         {
+            Interlocked.Increment(ref _playbackGeneration);
             wasPlaying = IsPlaying;
             IsPlaying = false;
             try
@@ -153,10 +172,13 @@ public sealed class AudioTestService : IDisposable
             _provider = null;
         }
 
-        LevelsUpdated?.Invoke(0f, 0f, ActiveChannel);
-        if (wasPlaying)
+        if (raiseStoppedEvent)
         {
-            PlaybackStopped?.Invoke();
+            LevelsUpdated?.Invoke(0f, 0f, ActiveChannel);
+            if (wasPlaying)
+            {
+                PlaybackStopped?.Invoke();
+            }
         }
     }
 

@@ -31,6 +31,7 @@ public sealed class MicrophoneService : IDisposable
     private WaveFileWriter? _wavWriter;
     private byte[]? _lastRecordingBytes;
     private readonly object _lock = new();
+    private long _playbackGeneration;
     private bool _isRecording;
     private bool _isMonitoring;
 
@@ -283,11 +284,13 @@ public sealed class MicrophoneService : IDisposable
             StopPlaybackInternal();
             if (_lastRecordingBytes is null || _lastRecordingBytes.Length <= 44) return;
 
+            long gen = Interlocked.Increment(ref _playbackGeneration);
             var ms = new MemoryStream(_lastRecordingBytes, writable: false);
             _playbackReader = new WaveFileReader(ms);
             _playbackOut = new WasapiOut(AudioClientShareMode.Shared, 60);
             _playbackOut.PlaybackStopped += (_, _) =>
             {
+                if (Volatile.Read(ref _playbackGeneration) != gen) return;
                 lock (_lock) { IsPlayingBack = false; }
                 PlaybackFinished?.Invoke();
             };
@@ -307,6 +310,7 @@ public sealed class MicrophoneService : IDisposable
 
     private void StopPlaybackInternal()
     {
+        Interlocked.Increment(ref _playbackGeneration);
         IsPlayingBack = false;
         try { _playbackOut?.Stop(); } catch { }
         try { _playbackOut?.Dispose(); } catch { }

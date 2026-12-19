@@ -142,6 +142,7 @@ public sealed partial class SpeakerPage : Page, ILocalizablePage
         }
         catch (Exception ex)
         {
+            StopButton.IsEnabled = _audioService.IsPlaying;
             AudioInfoBar.Title = Loc.T("Failed to Play Audio", "Gagal Memutar Audio");
             AudioInfoBar.Message = ex.Message;
             AudioInfoBar.IsOpen = true;
@@ -226,10 +227,23 @@ public sealed partial class SpeakerPage : Page, ILocalizablePage
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            // Guard against stale queued callbacks if user already started another channel
+            if (_audioService.IsPlaying) return;
+
             StopButton.IsEnabled = false;
             ActiveChannelText.Text = Loc.T("Ready", "Siap Diuji");
             LeftStatusLabel.Text = "Standby";
             RightStatusLabel.Text = "Standby";
+            LeftVuFill.Height = 4;
+            RightVuFill.Height = 4;
+            LeftDbText.Text = "0%";
+            RightDbText.Text = "0%";
+            LeftOuterScale.ScaleX = LeftOuterScale.ScaleY = 1.0;
+            LeftInnerScale.ScaleX = LeftInnerScale.ScaleY = 1.0;
+            RightOuterScale.ScaleX = RightOuterScale.ScaleY = 1.0;
+            RightInnerScale.ScaleX = RightInnerScale.ScaleY = 1.0;
+            LeftPulseOuter.Opacity = 0.25;
+            RightPulseOuter.Opacity = 0.25;
             LeftSpeakerCard.BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
             RightSpeakerCard.BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
             LeftSpeakerIcon.Foreground = new SolidColorBrush(Color.FromArgb(255, 148, 163, 184));
