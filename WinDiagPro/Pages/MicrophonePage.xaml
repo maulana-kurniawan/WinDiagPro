@@ -4,16 +4,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel Padding="26,20,26,32" Spacing="18" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch">
+        <StackPanel x:Name="RootStack" Padding="26,20,26,32" Spacing="18" HorizontalAlignment="Stretch">
 
             <!-- Header -->
-            <Grid ColumnSpacing="14">
+            <Grid x:Name="HeaderGrid" ColumnSpacing="14" RowSpacing="10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Grid ColumnSpacing="10">
+                <Grid x:Name="HeaderTitleArea" Grid.Column="0" ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -27,29 +27,41 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <ComboBox x:Name="MicComboBox" Width="280" PlaceholderText="Select Microphone" SelectionChanged="MicComboBox_SelectionChanged" />
-                    <Button x:Name="RefreshMicsBtn" Click="RefreshMics_Click" ToolTipService.ToolTip="Refresh Microphones">
+                <Grid x:Name="HeaderMicControls" Grid.Column="1" ColumnSpacing="8" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="MicComboBox" Grid.Column="0" MinWidth="0" HorizontalAlignment="Stretch" PlaceholderText="Select Microphone" SelectionChanged="MicComboBox_SelectionChanged" />
+                    <Button x:Name="RefreshMicsBtn" Grid.Column="1" Click="RefreshMics_Click" ToolTipService.ToolTip="Refresh Microphones">
                         <FontIcon Glyph="&#xE72C;" FontSize="14" />
                     </Button>
-                </StackPanel>
+                </Grid>
             </Grid>
 
             <!-- Live Oscilloscope & dBFS Meter Stage -->
             <Border Style="{StaticResource DiagCardStyle}" Padding="20">
                 <StackPanel Spacing="14">
-                    <Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="10">
-                            <Border x:Name="MicLiveBadge" Background="#2822C55E" CornerRadius="6" Padding="9,3">
+                    <Grid x:Name="StageHeaderGrid" ColumnSpacing="12" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid x:Name="StageLeftMeta" Grid.Column="0" ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="MicLiveBadge" Grid.Column="0" Background="#2822C55E" CornerRadius="6" Padding="9,3" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <Ellipse x:Name="MicLiveDot" Width="8" Height="8" Fill="#94A3B8" VerticalAlignment="Center" />
                                     <TextBlock x:Name="MicLiveStatusText" Text="Standby" FontSize="11.5" FontWeight="SemiBold" Foreground="#CBD5E1" />
                                 </StackPanel>
                             </Border>
-                            <TextBlock x:Name="MicFormatText" Text="Format: -" FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" VerticalAlignment="Center" />
-                        </StackPanel>
+                            <TextBlock x:Name="MicFormatText" Grid.Column="1" Text="Format: -" FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
 
-                        <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <StackPanel x:Name="StageRightMeta" Grid.Column="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Border x:Name="VoiceDetectedBadge" Background="#2494A3B8" CornerRadius="6" Padding="10,3">
                                 <TextBlock x:Name="VoiceDetectedText" Text="Coba berbicara ke mikrofon..." FontSize="11.5" FontWeight="SemiBold" Foreground="#94A3B8" />
                             </Border>
@@ -60,8 +72,8 @@
                     <!-- Oscilloscope Waveform Canvas -->
                     <Border Height="190" CornerRadius="12" Background="#FF090F1D" BorderBrush="#2EFFFFFF" BorderThickness="1">
                         <Grid>
-                            <!-- Center reference line -->
-                            <Line X1="0" Y1="95" X2="1200" Y2="95" Stroke="#24FFFFFF" StrokeThickness="1" StrokeDashArray="4,4" />
+                            <!-- Fluid center reference line (zero fixed width!) -->
+                            <Border Height="1" VerticalAlignment="Center" HorizontalAlignment="Stretch" Background="#24FFFFFF" />
                             <Canvas x:Name="WaveformCanvas" SizeChanged="WaveformCanvas_SizeChanged">
                                 <Polyline x:Name="WaveformLine" Stroke="#2DD4BF" StrokeThickness="2.5" StrokeLineJoin="Round" />
                             </Canvas>
@@ -93,53 +105,53 @@
             </Border>
 
             <!-- Action Cards: Capture / Record / Playback / Monitor -->
-            <Grid ColumnSpacing="16">
+            <Grid x:Name="BottomActionGrid" ColumnSpacing="16" RowSpacing="14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.25*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Record & Playback Voice Test -->
-                <Border Grid.Column="0" Style="{StaticResource DiagCardStyle}">
+                <Border x:Name="RecordCard" Grid.Column="0" Style="{StaticResource DiagCardStyle}">
                     <StackPanel Spacing="12">
                         <TextBlock x:Name="RecordCardTitleText" Text="Record &amp; Playback Voice Test" Style="{StaticResource SectionHeaderStyle}" />
                         <TextBlock x:Name="RecordCardSubText" Text="Record a few seconds of your voice and play it back to verify clarity, zero static, and proper volume." Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
 
-                        <Grid ColumnSpacing="10">
+                        <Grid x:Name="RecordButtonsGrid" ColumnSpacing="10" RowSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Button x:Name="ToggleMicBtn" Grid.Column="0" Click="ToggleMicBtn_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Padding="12,12" CornerRadius="9">
+                            <Button x:Name="ToggleMicBtn" Grid.Column="0" Click="ToggleMicBtn_Click" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Padding="10,12" CornerRadius="9">
                                 <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                     <FontIcon x:Name="ToggleMicIcon" Glyph="&#xE720;" FontSize="14" />
-                                    <TextBlock x:Name="ToggleMicText" Text="Start Mic Test" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="ToggleMicText" Text="Start Mic Test" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="RecordBtn" Grid.Column="1" Click="RecordBtn_Click" IsEnabled="False" HorizontalAlignment="Stretch" Padding="12,12" CornerRadius="9" Background="#28F43F5E" BorderBrush="#88F43F5E">
+                            <Button x:Name="RecordBtn" Grid.Column="1" Click="RecordBtn_Click" IsEnabled="False" HorizontalAlignment="Stretch" Padding="10,12" CornerRadius="9" Background="#28F43F5E" BorderBrush="#88F43F5E">
                                 <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                     <FontIcon x:Name="RecordIcon" Glyph="&#xE7C8;" FontSize="14" Foreground="#FB7185" />
-                                    <TextBlock x:Name="RecordBtnText" Text="Record Voice" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="RecordBtnText" Text="Record Voice" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="PlayBtn" Grid.Column="2" Click="PlayBtn_Click" IsEnabled="False" HorizontalAlignment="Stretch" Padding="12,12" CornerRadius="9" Background="#2822C55E" BorderBrush="#8822C55E">
+                            <Button x:Name="PlayBtn" Grid.Column="2" Click="PlayBtn_Click" IsEnabled="False" HorizontalAlignment="Stretch" Padding="10,12" CornerRadius="9" Background="#2822C55E" BorderBrush="#8822C55E">
                                 <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                     <FontIcon x:Name="PlayIcon" Glyph="&#xE768;" FontSize="14" Foreground="#4ADE80" />
-                                    <TextBlock x:Name="PlayBtnText" Text="Play Recording" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="PlayBtnText" Text="Play Recording" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Button>
                         </Grid>
 
-                        <TextBlock x:Name="RecordStatusText" Text="Click 'Start Mic Test' to activate the microphone." FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" />
+                        <TextBlock x:Name="RecordStatusText" Text="Click 'Start Mic Test' to activate the microphone." FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
                 <!-- Live Monitor & Verdict -->
-                <Border Grid.Column="1" Style="{StaticResource DiagCardStyle}">
+                <Border x:Name="MonitorCard" Grid.Column="1" Style="{StaticResource DiagCardStyle}">
                     <StackPanel Spacing="12">
                         <TextBlock x:Name="MonitorCardTitleText" Text="Live Monitor &amp; Confirmation" Style="{StaticResource SectionHeaderStyle}" />
 

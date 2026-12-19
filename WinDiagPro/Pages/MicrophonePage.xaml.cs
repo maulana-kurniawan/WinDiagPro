@@ -17,6 +17,7 @@ public sealed partial class MicrophonePage : Page, ILocalizablePage
     private int _recordSeconds;
     private float _peakHold;
     private bool _voiceEverDetected;
+    private int _lastLayoutTier = -1;
 
     public MicrophonePage()
     {
@@ -24,6 +25,47 @@ public sealed partial class MicrophonePage : Page, ILocalizablePage
         _micService.LevelUpdated += OnLevelUpdated;
         _micService.PlaybackFinished += OnPlaybackFinished;
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 520 ? 0 : (w < 740 ? 1 : (w < 940 ? 2 : 3));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        bool stackHeader = w < 740;
+        HeaderMicControls.Width = stackHeader ? double.NaN : 306;
+        HeaderMicControls.HorizontalAlignment = stackHeader ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, HeaderMicControls,
+            isStacked: stackHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: new GridLength(306),
+            colSpacing: 14, rowSpacing: 10);
+
+        bool stackStageHeader = w < 740;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            StageHeaderGrid, StageLeftMeta, StageRightMeta,
+            isStacked: stackStageHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 12, rowSpacing: 8);
+        StageRightMeta.HorizontalAlignment = stackStageHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+
+        bool stackCards = w < 940;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            BottomActionGrid, RecordCard, MonitorCard,
+            isStacked: stackCards,
+            wideFirstCol: new GridLength(1.25, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 16, rowSpacing: 14);
+
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            RecordButtonsGrid,
+            [ToggleMicBtn, RecordBtn, PlayBtn],
+            columns: w < 520 ? 1 : 3,
+            colSpacing: 10, rowSpacing: 10);
     }
 
     public void ApplyLocalization()

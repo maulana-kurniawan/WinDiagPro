@@ -14,6 +14,7 @@ public sealed partial class CameraPage : Page, ILocalizablePage
     private readonly SoftwareBitmapSource _imageSource = new();
     private List<CameraDeviceInfo> _cameras = new();
     private int _isRenderingFrame;
+    private int _lastLayoutTier = -1;
 
     public CameraPage()
     {
@@ -23,6 +24,33 @@ public sealed partial class CameraPage : Page, ILocalizablePage
         _cameraService.FrameReady += OnFrameReady;
         _cameraService.FpsUpdated += OnFpsUpdated;
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 660 ? 0 : (w < 740 ? 1 : (w < 860 ? 2 : 3));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        bool stackHeader = w < 740;
+        HeaderCameraControls.Width = stackHeader ? double.NaN : 306;
+        HeaderCameraControls.HorizontalAlignment = stackHeader ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, HeaderCameraControls,
+            isStacked: stackHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: new GridLength(306),
+            colSpacing: 14, rowSpacing: 10);
+
+        bool stackMain = w < 860;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            CameraMainGrid, CameraViewportCard, CameraSidePanel,
+            isStacked: stackMain,
+            wideFirstCol: new GridLength(1.65, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 18, rowSpacing: 14);
+        CameraViewportSurface.Height = w < 660 ? 320 : 420;
     }
 
     public void ApplyLocalization()

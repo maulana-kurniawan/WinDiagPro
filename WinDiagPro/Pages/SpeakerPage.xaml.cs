@@ -12,6 +12,7 @@ public sealed partial class SpeakerPage : Page, ILocalizablePage
 {
     private readonly AudioTestService _audioService = new();
     private List<AudioOutputDeviceInfo> _devices = new();
+    private int _lastLayoutTier = -1;
 
     public SpeakerPage()
     {
@@ -19,6 +20,97 @@ public sealed partial class SpeakerPage : Page, ILocalizablePage
         _audioService.LevelsUpdated += OnLevelsUpdated;
         _audioService.PlaybackStopped += OnPlaybackStopped;
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 460 ? 0 : (w < 540 ? 1 : (w < 780 ? 2 : (w < 900 ? 3 : 4)));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        bool stackHeader = w < 780;
+        HeaderDeviceControls.Width = stackHeader ? double.NaN : 306;
+        HeaderDeviceControls.HorizontalAlignment = stackHeader ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, HeaderDeviceControls,
+            isStacked: stackHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: new GridLength(306),
+            colSpacing: 14, rowSpacing: 10);
+
+        double ringSize = w < 540 ? 78 : 108;
+        LeftRingBox.Width = LeftRingBox.Height = ringSize;
+        RightRingBox.Width = RightRingBox.Height = ringSize;
+        LeftSpeakerCard.Padding = RightSpeakerCard.Padding = w < 540 ? new Thickness(10) : new Thickness(16);
+
+        // Stereo visual preview stage: 5 cols side-by-side when wide, or Speakers+VUs on Row 0 + full-width Status/Stop on Row 1
+        SpeakerStageGrid.ColumnDefinitions.Clear();
+        SpeakerStageGrid.RowDefinitions.Clear();
+        if (w < 780)
+        {
+            SpeakerStageGrid.ColumnSpacing = w < 540 ? 6 : 10;
+            SpeakerStageGrid.RowSpacing = 14;
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            SpeakerStageGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            SpeakerStageGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Grid.SetRow(LeftSpeakerCard, 0); Grid.SetColumn(LeftSpeakerCard, 0); Grid.SetColumnSpan(LeftSpeakerCard, 1);
+            Grid.SetRow(LeftVuPanel, 0); Grid.SetColumn(LeftVuPanel, 1); Grid.SetColumnSpan(LeftVuPanel, 1);
+            Grid.SetRow(RightVuPanel, 0); Grid.SetColumn(RightVuPanel, 2); Grid.SetColumnSpan(RightVuPanel, 1);
+            Grid.SetRow(RightSpeakerCard, 0); Grid.SetColumn(RightSpeakerCard, 3); Grid.SetColumnSpan(RightSpeakerCard, 1);
+            Grid.SetRow(CenterBridgePanel, 1); Grid.SetColumn(CenterBridgePanel, 0); Grid.SetColumnSpan(CenterBridgePanel, 4);
+        }
+        else
+        {
+            SpeakerStageGrid.ColumnSpacing = 18;
+            SpeakerStageGrid.RowSpacing = 0;
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(195) });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            SpeakerStageGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            SpeakerStageGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Grid.SetRow(LeftSpeakerCard, 0); Grid.SetColumn(LeftSpeakerCard, 0); Grid.SetColumnSpan(LeftSpeakerCard, 1);
+            Grid.SetRow(LeftVuPanel, 0); Grid.SetColumn(LeftVuPanel, 1); Grid.SetColumnSpan(LeftVuPanel, 1);
+            Grid.SetRow(CenterBridgePanel, 0); Grid.SetColumn(CenterBridgePanel, 2); Grid.SetColumnSpan(CenterBridgePanel, 1);
+            Grid.SetRow(RightVuPanel, 0); Grid.SetColumn(RightVuPanel, 3); Grid.SetColumnSpan(RightVuPanel, 1);
+            Grid.SetRow(RightSpeakerCard, 0); Grid.SetColumn(RightSpeakerCard, 4); Grid.SetColumnSpan(RightSpeakerCard, 1);
+        }
+        SpeakerStageGrid.InvalidateMeasure();
+        SpeakerStageGrid.InvalidateArrange();
+
+        // 4 primary channel test buttons: 4-col (wide), 2x2 (medium), 1-col (extra narrow)
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            ChannelButtonsGrid,
+            [TestLeftBtn, TestRightBtn, TestBothBtn, TestAutoBtn],
+            columns: w < 460 ? 1 : (w < 900 ? 2 : 4),
+            colSpacing: 12, rowSpacing: 12);
+
+        // Signal generator & confirmation cards
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            BottomCardsGrid, ToneSettingsCard, ConfirmCard,
+            isStacked: w < 900,
+            wideFirstCol: new GridLength(1.2, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 16, rowSpacing: 14);
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            ToneControlsGrid, ToneTypePanel, VolumePanel,
+            isStacked: w < 540,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 16, rowSpacing: 12);
+
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            CheckboxesGrid,
+            [LeftOkCheck, RightOkCheck, BothOkCheck],
+            columns: w < 460 ? 1 : 3,
+            colSpacing: 10, rowSpacing: 4);
     }
 
     public void ApplyLocalization()
@@ -176,8 +268,8 @@ public sealed partial class SpeakerPage : Page, ILocalizablePage
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            double lHeight = Math.Clamp(left * 150.0, 4, 150);
-            double rHeight = Math.Clamp(right * 150.0, 4, 150);
+            double lHeight = Math.Clamp(left * 140.0, 4, 140);
+            double rHeight = Math.Clamp(right * 140.0, 4, 140);
             LeftVuFill.Height = lHeight;
             RightVuFill.Height = rHeight;
             LeftDbText.Text = $"{(int)(left * 100)}%";

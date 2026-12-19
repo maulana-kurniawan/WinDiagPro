@@ -19,11 +19,58 @@ public sealed partial class DashboardPage : Page, ILocalizablePage
     private static int _lastDriveCount;
     private static int _lastUnhealthyDrives;
     private bool _headerLoaded;
+    private int _currentCardColumns = 2;
+    private bool? _heroStacked;
+    private int _lastStatsTier = -1;
 
     public DashboardPage()
     {
         InitializeComponent();
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        bool stackHero = w < 820;
+        if (_heroStacked != stackHero)
+        {
+            _heroStacked = stackHero;
+            HeroActionPanel.Width = stackHero ? double.NaN : 164;
+            HeroActionPanel.HorizontalAlignment = stackHero ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+            ResponsiveLayoutHelper.ApplyTwoPartSplit(
+                HeroOuterGrid, HeroIdentityGrid, HeroActionPanel,
+                isStacked: stackHero,
+                wideFirstCol: new GridLength(1, GridUnitType.Star),
+                wideSecondCol: new GridLength(164),
+                colSpacing: 18, rowSpacing: 14);
+            HeroLogoBox.Width = HeroLogoBox.Height = stackHero ? 52 : 64;
+        }
+
+        int statsTier = w < 560 ? 0 : (w < 680 ? 1 : (w < 900 ? 2 : 3));
+        if (_lastStatsTier != statsTier)
+        {
+            _lastStatsTier = statsTier;
+            ResponsiveLayoutHelper.ApplyTwoPartSplit(
+                DeviceTitleGrid, DeviceTitleText, OsBadgeBorder,
+                isStacked: w < 680,
+                wideFirstCol: new GridLength(1, GridUnitType.Star),
+                wideSecondCol: GridLength.Auto,
+                colSpacing: 10, rowSpacing: 4);
+
+            ResponsiveLayoutHelper.ApplyUniformGrid(
+                HeroStatsGrid,
+                [StatCompletedItem, StatBatteryItem, StatStorageItem],
+                columns: w < 560 ? 1 : (w < 900 ? 2 : 3),
+                colSpacing: 14, rowSpacing: 6);
+        }
+
+        int desiredCols = w < 680 ? 1 : (w >= 1480 ? 4 : 2);
+        if (_currentCardColumns != desiredCols)
+        {
+            _currentCardColumns = desiredCols;
+            RenderModuleCards();
+        }
     }
 
     public void ApplyLocalization()
@@ -186,13 +233,21 @@ public sealed partial class DashboardPage : Page, ILocalizablePage
     {
         ModulesGrid.Children.Clear();
         ModulesGrid.RowDefinitions.Clear();
+        ModulesGrid.ColumnDefinitions.Clear();
+
         var modules = DiagnosticStateService.Instance.GetAllModules();
         int checkedCount = modules.Count(m => m.Status != TestStatus.Untested);
         CompletedCountText.Text = Loc.T(
             $"{checkedCount} / {modules.Count} Modules Checked",
             $"{checkedCount} / {modules.Count} Modul Diperiksa");
 
-        int rowCount = (modules.Count + 1) / 2;
+        int cols = Math.Max(1, _currentCardColumns);
+        for (int c = 0; c < cols; c++)
+        {
+            ModulesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
+        int rowCount = (modules.Count + cols - 1) / cols;
         for (int r = 0; r < rowCount; r++)
         {
             ModulesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -201,8 +256,8 @@ public sealed partial class DashboardPage : Page, ILocalizablePage
         for (int i = 0; i < modules.Count; i++)
         {
             var cardBtn = BuildModuleCard(modules[i]);
-            Grid.SetRow(cardBtn, i / 2);
-            Grid.SetColumn(cardBtn, i % 2);
+            Grid.SetRow(cardBtn, i / cols);
+            Grid.SetColumn(cardBtn, i % cols);
             ModulesGrid.Children.Add(cardBtn);
         }
     }
