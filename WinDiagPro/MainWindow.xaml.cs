@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Text;
@@ -19,8 +20,12 @@ public sealed partial class MainWindow : Window
     public static IntPtr CurrentHwnd { get; private set; }
     public UIElement RootElement => RootGrid;
 
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
     private bool _isDark = true;
     private bool _isSidebarExpanded = true;
+    private bool? _lastWindowNarrowBand;
     private ModuleKey _activeModule = ModuleKey.Dashboard;
 
     private readonly Dictionary<ModuleKey, NavItemVisual> _navVisuals = new();
@@ -29,7 +34,11 @@ public sealed partial class MainWindow : Window
     private sealed class NavItemVisual
     {
         public required Button Button { get; init; }
+        public required Grid Row { get; init; }
+        public required ColumnDefinition IconCol { get; init; }
+        public required ColumnDefinition LabelCol { get; init; }
         public required Border Indicator { get; init; }
+        public required FrameworkElement Icon { get; init; }
         public required TextBlock Label { get; init; }
     }
 
@@ -45,8 +54,38 @@ public sealed partial class MainWindow : Window
         ApplyLocalization();
 
         Loc.LanguageChanged += OnLanguageChanged;
+        RootGrid.SizeChanged += RootGrid_SizeChanged;
+        SizeChanged += MainWindow_SizeChanged;
         Closed += MainWindow_Closed;
         NavigateToModule(ModuleKey.Dashboard);
+    }
+
+    private void MainWindow_SizeChanged(object sender, WindowSizeChangedEventArgs args)
+    {
+        UpdateWindowResponsiveShell(args.Size.Width);
+    }
+
+    private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        UpdateWindowResponsiveShell(e.NewSize.Width);
+    }
+
+    private void UpdateWindowResponsiveShell(double w)
+    {
+        if (w <= 0) return;
+
+        // Keep titlebar clean and collision-free on narrow windows
+        TitleBarSubtitleBadge.Visibility = w < 720 ? Visibility.Collapsed : Visibility.Visible;
+        AdminStatusText.Visibility = w < 580 ? Visibility.Collapsed : Visibility.Visible;
+
+        // Auto-switch sidebar cleanly whenever window crosses the narrow/wide band (920 DIPs)
+        // while still letting user toggle manually anytime within the current band.
+        bool isNarrow = w < 920;
+        if (_lastWindowNarrowBand != isNarrow)
+        {
+            _lastWindowNarrowBand = isNarrow;
+            SetSidebarExpanded(!isNarrow);
+        }
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
@@ -128,7 +167,20 @@ public sealed partial class MainWindow : Window
                 appWindow.SetIcon(iconPath);
             }
 
-            appWindow.Resize(new Windows.Graphics.SizeInt32(1320, 840));
+            double dpiScale = Math.Max(1.0, GetDpiForWindow(CurrentHwnd) / 96.0);
+            int targetW = (int)Math.Round(1240 * dpiScale);
+            int targetH = (int)Math.Round(800 * dpiScale);
+
+            var displayArea = DisplayArea.GetFromWindowId(windowId, DisplayAreaFallback.Primary);
+            if (displayArea is not null)
+            {
+                int maxW = (int)(displayArea.WorkArea.Width * 0.92);
+                int maxH = (int)(displayArea.WorkArea.Height * 0.92);
+                targetW = Math.Min(targetW, maxW);
+                targetH = Math.Min(targetH, maxH);
+            }
+
+            appWindow.Resize(new Windows.Graphics.SizeInt32(targetW, targetH));
             UpdateTitleBarColors(appWindow);
         }
         catch { }
@@ -205,10 +257,13 @@ public sealed partial class MainWindow : Window
     {
         Color iconColor = ParseHex(entry.ColorHex);
 
-        var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var row = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var indicatorCol = new ColumnDefinition { Width = GridLength.Auto };
+        var iconCol = new ColumnDefinition { Width = GridLength.Auto };
+        var labelCol = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) };
+        row.ColumnDefinitions.Add(indicatorCol);
+        row.ColumnDefinitions.Add(iconCol);
+        row.ColumnDefinitions.Add(labelCol);
 
         var indicator = new Border
         {
@@ -217,6 +272,7 @@ public sealed partial class MainWindow : Window
             CornerRadius = new CornerRadius(2),
             Background = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)),
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
             Opacity = 0
         };
         Grid.SetColumn(indicator, 0);
@@ -227,6 +283,7 @@ public sealed partial class MainWindow : Window
             {
                 Width = 17,
                 Height = 17,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new PathIcon
                 {
@@ -241,6 +298,7 @@ public sealed partial class MainWindow : Window
                 Glyph = entry.Glyph,
                 FontSize = 16,
                 Foreground = new SolidColorBrush(iconColor),
+                HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
         Grid.SetColumn(iconEl, 1);
@@ -259,8 +317,9 @@ public sealed partial class MainWindow : Window
         var btn = new Button
         {
             Content = row,
+            MinWidth = 0,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(8),
@@ -272,7 +331,11 @@ public sealed partial class MainWindow : Window
         _navVisuals[entry.Key] = new NavItemVisual
         {
             Button = btn,
+            Row = row,
+            IconCol = iconCol,
+            LabelCol = labelCol,
             Indicator = indicator,
+            Icon = iconEl,
             Label = label
         };
         NavItemsPanel.Children.Add(btn);
@@ -320,14 +383,38 @@ public sealed partial class MainWindow : Window
 
     private void SidebarToggleBtn_Click(object sender, RoutedEventArgs e)
     {
-        _isSidebarExpanded = !_isSidebarExpanded;
-        SidebarColumn.Width = new GridLength(_isSidebarExpanded ? 232 : 58);
+        SetSidebarExpanded(!_isSidebarExpanded);
+    }
+
+    private void SetSidebarExpanded(bool expanded)
+    {
+        _isSidebarExpanded = expanded;
+        SidebarColumn.Width = new GridLength(expanded ? 228 : 64);
+        SidebarBorder.Padding = expanded ? new Thickness(8, 10, 8, 12) : new Thickness(6, 10, 6, 12);
+
+        SidebarToggleBtn.HorizontalAlignment = expanded ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+        SidebarToggleBtn.HorizontalContentAlignment = HorizontalAlignment.Center;
+        SidebarToggleBtn.Padding = expanded ? new Thickness(10, 8, 10, 8) : new Thickness(0, 8, 0, 8);
 
         foreach (var h in _sectionHeaders)
-            h.Visibility = _isSidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
+            h.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var vis in _navVisuals.Values)
-            vis.Label.Visibility = _isSidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
+        {
+            vis.Label.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            vis.Row.ColumnSpacing = expanded ? 12 : 0;
+            vis.IconCol.Width = expanded ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            vis.LabelCol.Width = expanded ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            vis.Button.Padding = expanded ? new Thickness(6, 9, 10, 9) : new Thickness(4, 9, 4, 9);
+            vis.Icon.Margin = expanded ? new Thickness(0) : new Thickness(0, 0, 3, 0);
+        }
+
+        // Ensure ContentFrame & active page re-measure cleanly after sidebar width changes
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            ContentFrame.InvalidateMeasure();
+            ContentFrame.InvalidateArrange();
+        });
     }
 
     private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)

@@ -22,7 +22,7 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <Image Source="ms-appx:///Assets/AppLogo.png" Width="22" Height="22" />
                 <TextBlock Text="WinDiag Pro" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" />
-                <Border Background="{StaticResource CyanSoftBrush}" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
+                <Border x:Name="TitleBarSubtitleBadge" Background="{StaticResource CyanSoftBrush}" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
                     <TextBlock Text="WinUI 3 Native" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource CyanAccentBrush}" />
                 </Border>
             </StackPanel>
@@ -70,7 +70,8 @@
             </Grid.ColumnDefinitions>
 
             <!-- Fluent Left Sidebar -->
-            <Border Grid.Column="0"
+            <Border x:Name="SidebarBorder"
+                    Grid.Column="0"
                     Background="{ThemeResource CardSurfaceAltBrush}"
                     BorderBrush="{ThemeResource CardBorderBrush}"
                     BorderThickness="0,1,1,0"
