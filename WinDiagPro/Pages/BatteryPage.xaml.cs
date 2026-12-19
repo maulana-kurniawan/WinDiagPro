@@ -18,11 +18,126 @@ public sealed partial class BatteryPage : Page, ILocalizablePage
     private readonly BatteryService _batteryService = new();
     private BatteryReportData? _reportData;
     private DispatcherTimer? _liveTimer;
+    private int _lastLayoutTier = -1;
+    private bool _isCompactList;
 
     public BatteryPage()
     {
         InitializeComponent();
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 440 ? 0 : (w < 540 ? 1 : (w < 640 ? 2 : (w < 780 ? 3 : (w < 980 ? 4 : (w < 1180 ? 5 : 6)))));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        bool stackHeader = w < 780;
+        HeaderButtonsPanel.HorizontalAlignment = stackHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, HeaderButtonsPanel,
+            isStacked: stackHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 14, rowSpacing: 10);
+
+        bool stackHero = w < 980;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeroRowGrid, HealthRingCard, LiveChargeCard,
+            isStacked: stackHero,
+            wideFirstCol: new GridLength(1.05, GridUnitType.Star),
+            wideSecondCol: new GridLength(1.2, GridUnitType.Star),
+            colSpacing: 14, rowSpacing: 14);
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HealthRingInnerGrid, HealthGaugeContainer, HealthSpecsStack,
+            isStacked: w < 440,
+            wideFirstCol: GridLength.Auto,
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 16, rowSpacing: 12);
+
+        bool stackLiveHeader = w < 540;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            LiveChargeHeaderGrid, BatteryIdentityStack, PowerStatePill,
+            isStacked: stackLiveHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 10, rowSpacing: 8);
+        PowerStatePill.HorizontalAlignment = stackLiveHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+
+        // 4 live mini metrics: 4 cols when card has plenty of width, 2x2 medium, 1 col extra-narrow
+        int metricCols = w < 440 ? 1 : ((stackHero ? w >= 640 : w >= 1180) ? 4 : 2);
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            LiveMetricsGrid,
+            [MetricVoltageCard, MetricPowerCard, MetricEstActiveCard, MetricEstDesignCard],
+            columns: metricCols,
+            colSpacing: 10, rowSpacing: 10);
+
+        bool stackTabs = w < 780;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            TabsHeaderGrid, TabsButtonsGrid, ReportTimestampText,
+            isStacked: stackTabs,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 12, rowSpacing: 8);
+        ReportTimestampText.HorizontalAlignment = stackTabs ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+
+        bool stackTabBtns = w < 540;
+        TabsButtonsGrid.HorizontalAlignment = stackTabBtns ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        var tabAlign = stackTabBtns ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+        TabHistoryBtn.HorizontalAlignment = tabAlign;
+        TabUsageBtn.HorizontalAlignment = tabAlign;
+        TabEstimatesBtn.HorizontalAlignment = tabAlign;
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            TabsButtonsGrid,
+            [TabHistoryBtn, TabUsageBtn, TabEstimatesBtn],
+            columns: stackTabBtns ? 1 : 3,
+            colSpacing: 8, rowSpacing: 6,
+            useAutoColumns: !stackTabBtns);
+
+        bool stackLegend = w < 780;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            ChartLegendHeaderGrid, ChartLegendPanel, ChartInspectorText,
+            isStacked: stackLegend,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 12, rowSpacing: 6);
+        ChartInspectorText.HorizontalAlignment = stackLegend ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ChartLegendPanel.Orientation = w < 440 ? Orientation.Vertical : Orientation.Horizontal;
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            EstimatesSplitGrid, EstActiveCard, EstStandbyCard,
+            isStacked: w < 780,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 14, rowSpacing: 12);
+
+        bool compactList = w < 640;
+        if (_isCompactList != compactList)
+        {
+            _isCompactList = compactList;
+            if (_reportData is not null)
+            {
+                RenderRecentUsageList();
+                RenderDailyUsageList();
+            }
+        }
+    }
+
+    private void ChargeBarTrackGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_reportData is not null)
+        {
+            UpdateChargeBarWidth(_reportData.Live.ChargePercent);
+        }
+    }
+
+    private void UpdateChargeBarWidth(int chargePercent)
+    {
+        double trackW = ChargeBarTrackGrid.ActualWidth > 20 ? ChargeBarTrackGrid.ActualWidth : 240;
+        ChargeBarFill.Width = Math.Clamp((chargePercent / 100.0) * trackW, 8, trackW);
     }
 
     public void ApplyLocalization()
@@ -188,8 +303,7 @@ public sealed partial class BatteryPage : Page, ILocalizablePage
         PowerStateIcon.Glyph = live.IsCharging ? "\uE83E" : live.IsAcOnline ? "\uE83E" : "\uE850";
 
         ChargeBigPercentText.Text = $"{live.ChargePercent}%";
-        double barContainerWidth = Math.Max(180, ChargeBarFill.Parent is Grid g && g.ActualWidth > 20 ? g.ActualWidth : 340);
-        ChargeBarFill.Width = Math.Max(8, (live.ChargePercent / 100.0) * barContainerWidth);
+        UpdateChargeBarWidth(live.ChargePercent);
         ChargeBarOverlayText.Text = live.RemainingCapacityMwh > 0
             ? $"{live.ChargePercent}% • {live.RemainingCapacityMwh:N0} mWh"
             : $"{live.ChargePercent}%";
@@ -417,19 +531,6 @@ public sealed partial class BatteryPage : Page, ILocalizablePage
 
         foreach (var item in _reportData.RecentUsage.OrderByDescending(u => u.Timestamp).Take(25))
         {
-            var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(115) });
-
-            row.Children.Add(new TextBlock { Text = item.Timestamp.ToString("dd MMM HH:mm:ss"), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
-
-            var typeText = new TextBlock { Text = item.EntryType, FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(typeText, 1);
-            row.Children.Add(typeText);
-
             var srcBadge = new Border
             {
                 Background = new SolidColorBrush(item.IsAc ? Color.FromArgb(38, 14, 165, 233) : Color.FromArgb(38, 245, 158, 11)),
@@ -444,8 +545,6 @@ public sealed partial class BatteryPage : Page, ILocalizablePage
                     Foreground = new SolidColorBrush(item.IsAc ? Color.FromArgb(255, 56, 189, 248) : Color.FromArgb(255, 251, 191, 36))
                 }
             };
-            Grid.SetColumn(srcBadge, 2);
-            row.Children.Add(srcBadge);
 
             var bar = new ProgressBar
             {
@@ -456,25 +555,69 @@ public sealed partial class BatteryPage : Page, ILocalizablePage
                 Foreground = new SolidColorBrush(Color.FromArgb(255, 34, 197, 94)),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(bar, 3);
-            row.Children.Add(bar);
 
-            var val = new TextBlock
+            UIElement rowContent;
+            if (_isCompactList)
             {
-                Text = $"{item.Percent:0}% ({item.ChargeCapacityMwh:N0})",
-                FontSize = 12,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(val, 4);
-            row.Children.Add(val);
+                var stack = new StackPanel { Spacing = 6 };
+                var topLine = new Grid { ColumnSpacing = 8 };
+                topLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                topLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                topLine.Children.Add(new TextBlock { Text = $"{item.Timestamp:dd MMM HH:mm}  •  {item.EntryType}", FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                Grid.SetColumn(srcBadge, 1);
+                topLine.Children.Add(srcBadge);
+
+                var botLine = new Grid { ColumnSpacing = 10 };
+                botLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                botLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                botLine.Children.Add(bar);
+                var val = new TextBlock { Text = $"{item.Percent:0}% ({item.ChargeCapacityMwh:N0})", FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(val, 1);
+                botLine.Children.Add(val);
+
+                stack.Children.Add(topLine);
+                stack.Children.Add(botLine);
+                rowContent = stack;
+            }
+            else
+            {
+                var row = new Grid { ColumnSpacing = 10 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(132) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                row.Children.Add(new TextBlock { Text = item.Timestamp.ToString("dd MMM HH:mm:ss"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+
+                var typeText = new TextBlock { Text = item.EntryType, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(typeText, 1);
+                row.Children.Add(typeText);
+
+                Grid.SetColumn(srcBadge, 2);
+                row.Children.Add(srcBadge);
+
+                Grid.SetColumn(bar, 3);
+                row.Children.Add(bar);
+
+                var val = new TextBlock
+                {
+                    Text = $"{item.Percent:0}% ({item.ChargeCapacityMwh:N0})",
+                    FontSize = 12,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(val, 4);
+                row.Children.Add(val);
+                rowContent = row;
+            }
 
             RecentUsageList.Children.Add(new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255)),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 8, 12, 8),
-                Child = row
+                Child = rowContent
             });
         }
     }
@@ -486,24 +629,40 @@ public sealed partial class BatteryPage : Page, ILocalizablePage
 
         foreach (var h in _reportData.CapacityHistory.TakeLast(7).Reverse())
         {
-            var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var dateTxt = new TextBlock { Text = h.Date.ToString("dd MMM yyyy"), FontWeight = FontWeights.SemiBold, FontSize = 12.5 };
+            var ac = new TextBlock { Text = Loc.T($"AC Active: {FormatDuration(h.ActiveAcTime)}", $"Aktif AC: {FormatDuration(h.ActiveAcTime)}"), FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)), TextTrimming = TextTrimming.CharacterEllipsis };
+            var dc = new TextBlock { Text = Loc.T($"Battery Active: {FormatDuration(h.ActiveDcTime)}", $"Aktif Baterai: {FormatDuration(h.ActiveDcTime)}"), FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(255, 74, 222, 128)), TextTrimming = TextTrimming.CharacterEllipsis };
+            var stby = new TextBlock { Text = $"Standby: {FormatDuration(h.StandbyAcTime + h.StandbyDcTime)}", FontSize = 12, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis };
 
-            row.Children.Add(new TextBlock { Text = h.Date.ToString("dd MMM yyyy"), FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
+            var row = new Grid { ColumnSpacing = 12, RowSpacing = 4 };
+            if (_isCompactList)
+            {
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var ac = new TextBlock { Text = Loc.T($"AC Active: {FormatDuration(h.ActiveAcTime)}", $"Aktif AC: {FormatDuration(h.ActiveAcTime)}"), FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)) };
-            Grid.SetColumn(ac, 1);
+                Grid.SetRow(dateTxt, 0); Grid.SetColumn(dateTxt, 0);
+                Grid.SetRow(stby, 0); Grid.SetColumn(stby, 1); stby.HorizontalAlignment = HorizontalAlignment.Right;
+                Grid.SetRow(ac, 1); Grid.SetColumn(ac, 0);
+                Grid.SetRow(dc, 1); Grid.SetColumn(dc, 1); dc.HorizontalAlignment = HorizontalAlignment.Right;
+            }
+            else
+            {
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                Grid.SetColumn(dateTxt, 0);
+                Grid.SetColumn(ac, 1);
+                Grid.SetColumn(dc, 2);
+                Grid.SetColumn(stby, 3);
+            }
+
+            row.Children.Add(dateTxt);
             row.Children.Add(ac);
-
-            var dc = new TextBlock { Text = Loc.T($"Battery Active: {FormatDuration(h.ActiveDcTime)}", $"Aktif Baterai: {FormatDuration(h.ActiveDcTime)}"), FontSize = 12, Foreground = new SolidColorBrush(Color.FromArgb(255, 74, 222, 128)) };
-            Grid.SetColumn(dc, 2);
             row.Children.Add(dc);
-
-            var stby = new TextBlock { Text = $"Standby: {FormatDuration(h.StandbyAcTime + h.StandbyDcTime)}", FontSize = 12, Opacity = 0.75 };
-            Grid.SetColumn(stby, 3);
             row.Children.Add(stby);
 
             DailyUsageList.Children.Add(new Border

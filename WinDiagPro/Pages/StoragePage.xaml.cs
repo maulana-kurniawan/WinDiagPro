@@ -15,11 +15,63 @@ public sealed partial class StoragePage : Page, ILocalizablePage
     private List<StorageDriveInfo> _drives = new();
     private StorageDriveInfo? _selectedDrive;
     private CancellationTokenSource? _benchCts;
+    private int _lastLayoutTier = -1;
 
     public StoragePage()
     {
         InitializeComponent();
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 520 ? 0 : (w < 560 ? 1 : (w < 680 ? 2 : (w < 780 ? 3 : (w < 960 ? 4 : (w < 1140 ? 5 : 6)))));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, ScanDrivesButton,
+            isStacked: w < 680,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 14, rowSpacing: 10);
+
+        bool stackMasterDetail = w < 960;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            MasterDetailGrid, DriveSelectorColumn, DriveDetailColumn,
+            isStacked: stackMasterDetail,
+            wideFirstCol: new GridLength(320),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 18, rowSpacing: 16);
+
+        bool stackDriveHero = w < 560;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            SelectedDriveHeroGrid, SelectedDriveIdentityRow, DetailHealthPill,
+            isStacked: stackDriveHero,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 14, rowSpacing: 10);
+        DetailHealthPill.HorizontalAlignment = stackDriveHero ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+
+        // 5 KPI cards: 5-col wide, 3-col medium (3+2), 2-col compact (2+2+1)
+        int kpiCols = stackMasterDetail
+            ? (w < 520 ? 2 : (w < 780 ? 3 : 5))
+            : (w < 1140 ? 3 : 5);
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            StorageKpiGrid,
+            [KpiSizeCard, KpiTempCard, KpiWearCard, KpiPohCard, KpiTbwCard],
+            columns: kpiCols,
+            colSpacing: 10, rowSpacing: 10);
+
+        bool stackPartHeader = w < 560;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            PartitionsHeaderGrid, PartitionsHeadingText, BenchResultText,
+            isStacked: stackPartHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 10, rowSpacing: 4);
+        BenchResultText.HorizontalAlignment = stackPartHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
     }
 
     public void ApplyLocalization()
@@ -356,15 +408,15 @@ public sealed partial class StoragePage : Page, ILocalizablePage
                 ? Color.FromArgb(255, 251, 113, 133)
                 : attr.IsWarning ? Color.FromArgb(255, 251, 191, 36) : Color.FromArgb(255, 74, 222, 128);
 
-            var row = new Grid { ColumnSpacing = 12 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(145) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(95) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            row.Children.Add(new TextBlock { Text = attr.Id, FontFamily = new FontFamily("Consolas"), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = attr.Id, FontFamily = new FontFamily("Consolas"), FontSize = 11.5, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
 
-            var nameTxt = new TextBlock { Text = attr.Name, FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            var nameTxt = new TextBlock { Text = attr.Name, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(nameTxt, 1);
             row.Children.Add(nameTxt);
 

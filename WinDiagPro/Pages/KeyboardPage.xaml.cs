@@ -25,6 +25,7 @@ public sealed partial class KeyboardPage : Page, ILocalizablePage
     private readonly HashSet<string> _heldKeyIds = new();
     private int _totalPressCount;
     private int _maxSimultaneous;
+    private int _lastLayoutTier = -1;
 
     private static readonly SolidColorBrush IdleBg = new(Color.FromArgb(255, 30, 41, 59));
     private static readonly SolidColorBrush IdleBorder = new(Color.FromArgb(255, 71, 85, 105));
@@ -45,6 +46,83 @@ public sealed partial class KeyboardPage : Page, ILocalizablePage
         LayoutComboBox.ItemsSource = KeyboardLayoutDefinitions.AvailableLayouts;
         LayoutComboBox.SelectedIndex = 0;
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 440 ? 0 : (w < 480 ? 1 : (w < 640 ? 2 : (w < 720 ? 3 : (w < 920 ? 4 : (w < 1060 ? 5 : 6)))));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, ResetKeyboardBtn,
+            isStacked: w < 640,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 16, rowSpacing: 10);
+
+        // Layout dropdown bar: 3 cols wide, 2 rows medium, 3 rows compact
+        LayoutBarGrid.ColumnDefinitions.Clear();
+        LayoutBarGrid.RowDefinitions.Clear();
+        if (w < 640)
+        {
+            LayoutBarGrid.ColumnSpacing = 0;
+            LayoutBarGrid.RowSpacing = 8;
+            LayoutBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            LayoutBarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            LayoutBarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            LayoutBarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Grid.SetRow(LayoutLabelPanel, 0); Grid.SetColumn(LayoutLabelPanel, 0); Grid.SetColumnSpan(LayoutLabelPanel, 1);
+            Grid.SetRow(LayoutComboBox, 1); Grid.SetColumn(LayoutComboBox, 0); Grid.SetColumnSpan(LayoutComboBox, 1);
+            Grid.SetRow(LayoutDescriptionText, 2); Grid.SetColumn(LayoutDescriptionText, 0); Grid.SetColumnSpan(LayoutDescriptionText, 1);
+        }
+        else if (w < 1060)
+        {
+            LayoutBarGrid.ColumnSpacing = 12;
+            LayoutBarGrid.RowSpacing = 8;
+            LayoutBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            LayoutBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            LayoutBarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            LayoutBarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Grid.SetRow(LayoutLabelPanel, 0); Grid.SetColumn(LayoutLabelPanel, 0); Grid.SetColumnSpan(LayoutLabelPanel, 1);
+            Grid.SetRow(LayoutComboBox, 0); Grid.SetColumn(LayoutComboBox, 1); Grid.SetColumnSpan(LayoutComboBox, 1);
+            Grid.SetRow(LayoutDescriptionText, 1); Grid.SetColumn(LayoutDescriptionText, 0); Grid.SetColumnSpan(LayoutDescriptionText, 2);
+        }
+        else
+        {
+            LayoutBarGrid.ColumnSpacing = 14;
+            LayoutBarGrid.RowSpacing = 0;
+            LayoutBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            LayoutBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(420) });
+            LayoutBarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            LayoutBarGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            Grid.SetRow(LayoutLabelPanel, 0); Grid.SetColumn(LayoutLabelPanel, 0); Grid.SetColumnSpan(LayoutLabelPanel, 1);
+            Grid.SetRow(LayoutComboBox, 0); Grid.SetColumn(LayoutComboBox, 1); Grid.SetColumnSpan(LayoutComboBox, 1);
+            Grid.SetRow(LayoutDescriptionText, 0); Grid.SetColumn(LayoutDescriptionText, 2); Grid.SetColumnSpan(LayoutDescriptionText, 1);
+        }
+        LayoutBarGrid.InvalidateMeasure();
+        LayoutBarGrid.InvalidateArrange();
+
+        // 4 HUD stat cards: 4-col wide, 2x2 medium, 1-col extra narrow
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            HudStatsGrid,
+            [HudProgressCard, HudLastKeyCard, HudActiveKeysCard, HudTotalCard],
+            columns: w < 480 ? 1 : (w < 920 ? 2 : 4),
+            colSpacing: 12, rowSpacing: 12);
+
+        bool stackLegend = w < 720;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            VisualizerHeaderGrid, VisualizerHeadingText, LegendPanel,
+            isStacked: stackLegend,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 12, rowSpacing: 8);
+        LegendPanel.HorizontalAlignment = stackLegend ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        LegendPanel.Orientation = w < 440 ? Orientation.Vertical : Orientation.Horizontal;
     }
 
     public void ApplyLocalization()

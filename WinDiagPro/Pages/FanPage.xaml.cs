@@ -21,6 +21,9 @@ public sealed partial class FanPage : Page, ILocalizablePage
     private CancellationTokenSource? _rampTestCts;
     private bool _isThermalTesting;
     private string? _activeTestingFanId;
+    private int _lastLayoutTier = -1;
+    private bool _isCompactFanCard;
+    private bool _isNarrowFanButtons;
 
     private readonly Dictionary<string, FanCardVisualRefs> _cardRefs = new();
     private readonly Dictionary<string, double> _manualOverridePercent = new();
@@ -39,6 +42,55 @@ public sealed partial class FanPage : Page, ILocalizablePage
     {
         InitializeComponent();
         ApplyLocalization();
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 480 ? 0 : (w < 560 ? 1 : (w < 780 ? 2 : (w < 880 ? 3 : 4)));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        bool stackHeader = w < 780;
+        HeaderFanButtons.HorizontalAlignment = stackHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, HeaderFanButtons,
+            isStacked: stackHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 14, rowSpacing: 10);
+
+        ResponsiveLayoutHelper.ApplyUniformGrid(
+            FanKpiGrid,
+            [KpiFansCard, KpiRpmCard, KpiTempCard, KpiPwmCard],
+            columns: w < 480 ? 1 : (w < 880 ? 2 : 4),
+            colSpacing: 12, rowSpacing: 12);
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            ThermalBottomGrid, ThermalSpinCard, ThermalSensorsCard,
+            isStacked: w < 880,
+            wideFirstCol: new GridLength(1.2, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 16, rowSpacing: 14);
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            ThermalSpinActionGrid, ThermalSpinBtn, ThermalSpinProgressStack,
+            isStacked: w < 560,
+            wideFirstCol: GridLength.Auto,
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 10, rowSpacing: 10);
+
+        bool compactCard = w < 780;
+        bool narrowBtns = w < 560;
+        if (_isCompactFanCard != compactCard || _isNarrowFanButtons != narrowBtns)
+        {
+            _isCompactFanCard = compactCard;
+            _isNarrowFanButtons = narrowBtns;
+            if (_latestSnapshot is not null)
+            {
+                BuildFanCards(_latestSnapshot.Fans);
+            }
+        }
     }
 
     public void ApplyLocalization()
@@ -248,28 +300,39 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 AngularVelocityDegPerTick = velocity
             };
 
-            var cardGrid = new Grid { ColumnSpacing = 18 };
-            cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(390) });
+            var cardGrid = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
+            if (_isCompactFanCard)
+            {
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            else
+            {
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(360) });
+                cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
 
             // Left: Animated spinning fan icon preview
             var iconHolder = new Border
             {
-                Width = 78,
-                Height = 78,
-                CornerRadius = new CornerRadius(39),
+                Width = _isCompactFanCard ? 64 : 76,
+                Height = _isCompactFanCard ? 64 : 76,
+                CornerRadius = new CornerRadius(_isCompactFanCard ? 32 : 38),
                 Background = new SolidColorBrush(Color.FromArgb(30, 6, 182, 212)),
                 BorderBrush = new SolidColorBrush(Color.FromArgb(85, 34, 211, 238)),
                 BorderThickness = new Thickness(1.5),
-                Child = fanCanvas
+                Child = new Viewbox { Width = _isCompactFanCard ? 52 : 62, Height = _isCompactFanCard ? 52 : 62, Child = fanCanvas }
             };
             cardGrid.Children.Add(iconHolder);
 
             // Middle: Fan identity + RPM + progress bar
             var mid = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 6 };
             var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            titleRow.Children.Add(new TextBlock { Text = fan.Name, FontSize = 16, FontWeight = FontWeights.SemiBold });
+            titleRow.Children.Add(new TextBlock { Text = fan.Name, FontSize = 15.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             titleRow.Children.Add(new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(36, 14, 165, 233)),
@@ -279,13 +342,13 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 Child = new TextBlock { Text = fan.Category, FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromArgb(255, 56, 189, 248)) }
             });
             mid.Children.Add(titleRow);
-            mid.Children.Add(new TextBlock { Text = fan.HardwareSource, FontSize = 11.5, Opacity = 0.68 });
+            mid.Children.Add(new TextBlock { Text = fan.HardwareSource, FontSize = 11.5, Opacity = 0.68, TextWrapping = TextWrapping.Wrap });
             mid.Children.Add(speedBar);
             mid.Children.Add(statusText);
             Grid.SetColumn(mid, 1);
             cardGrid.Children.Add(mid);
 
-            // Right: Live RPM & Individual Spin Test Controls
+            // Right (or Row 1 on compact): Live RPM & Individual Spin Test Controls
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 8 };
             var rpmHeader = new Grid();
             rpmHeader.Children.Add(rpmText);
@@ -313,33 +376,36 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 };
                 right.Children.Add(slider);
 
-                var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                btnRow.Children.Add(MakePresetButton("Auto", () =>
+                var autoBtn = MakePresetButton("Auto", () =>
                 {
                     _manualOverridePercent.Remove(fan.Id);
                     _fanService.TryResetFanToAuto(fan.Id);
-                }));
-                btnRow.Children.Add(MakePresetButton("50%", () => slider.Value = 50));
-                btnRow.Children.Add(MakePresetButton("100%", () => slider.Value = 100));
-
+                });
+                var halfBtn = MakePresetButton("50%", () => slider.Value = 50);
+                var fullBtn = MakePresetButton("100%", () => slider.Value = 100);
                 var rampBtn = new Button
                 {
                     Content = Loc.T("Spin Test", "Tes Putaran"),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
                     CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(10, 5, 10, 5),
+                    Padding = new Thickness(8, 5, 8, 5),
                     FontSize = 11.5,
                     Background = new SolidColorBrush(Color.FromArgb(45, 34, 197, 94)),
                     BorderBrush = new SolidColorBrush(Color.FromArgb(120, 74, 222, 128))
                 };
                 rampBtn.Click += async (_, _) => await RunIndividualRampTestAsync(fan, slider, rampBtn);
-                btnRow.Children.Add(rampBtn);
-                right.Children.Add(btnRow);
+
+                var btnGrid = new Grid();
+                btnGrid.Children.Add(autoBtn);
+                btnGrid.Children.Add(halfBtn);
+                btnGrid.Children.Add(fullBtn);
+                btnGrid.Children.Add(rampBtn);
+                ResponsiveLayoutHelper.ApplyUniformGrid(btnGrid, [autoBtn, halfBtn, fullBtn, rampBtn], _isNarrowFanButtons ? 2 : 4, colSpacing: 6, rowSpacing: 6);
+                right.Children.Add(btnGrid);
             }
             else
             {
                 var ecControls = new StackPanel { Spacing = 6 };
-                var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-
                 var stopBtn = MakePresetButton("Idle / Auto", () =>
                 {
                     _thermalTestCts?.Cancel();
@@ -353,11 +419,13 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 rampBtn.Background = new SolidColorBrush(Color.FromArgb(45, 34, 197, 94));
                 rampBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(130, 74, 222, 128));
 
-                modeRow.Children.Add(stopBtn);
-                modeRow.Children.Add(medBtn);
-                modeRow.Children.Add(maxBtn);
-                modeRow.Children.Add(rampBtn);
-                ecControls.Children.Add(modeRow);
+                var modeGrid = new Grid();
+                modeGrid.Children.Add(stopBtn);
+                modeGrid.Children.Add(medBtn);
+                modeGrid.Children.Add(maxBtn);
+                modeGrid.Children.Add(rampBtn);
+                ResponsiveLayoutHelper.ApplyUniformGrid(modeGrid, [stopBtn, medBtn, maxBtn, rampBtn], _isNarrowFanButtons ? 2 : 4, colSpacing: 6, rowSpacing: 6);
+                ecControls.Children.Add(modeGrid);
 
                 ecControls.Children.Add(new TextBlock
                 {
@@ -371,7 +439,17 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 right.Children.Add(ecControls);
             }
 
-            Grid.SetColumn(right, 2);
+            if (_isCompactFanCard)
+            {
+                Grid.SetRow(right, 1);
+                Grid.SetColumn(right, 0);
+                Grid.SetColumnSpan(right, 2);
+            }
+            else
+            {
+                Grid.SetRow(right, 0);
+                Grid.SetColumn(right, 2);
+            }
             cardGrid.Children.Add(right);
 
             FanCardsContainer.Children.Add(new Border
@@ -641,8 +719,9 @@ public sealed partial class FanPage : Page, ILocalizablePage
         var b = new Button
         {
             Content = text,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(9, 5, 9, 5),
+            Padding = new Thickness(7, 5, 7, 5),
             FontSize = 11.5
         };
         b.Click += (_, _) => onClick();

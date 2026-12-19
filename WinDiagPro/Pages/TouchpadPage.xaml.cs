@@ -26,6 +26,7 @@ public sealed partial class TouchpadPage : Page, ILocalizablePage
     private bool _deviceDetected;
     private string _detectedDeviceName = "";
     private bool _hasPrecisionTouchpad;
+    private int _lastLayoutTier = -1;
 
     private bool _gestureSingleTouch;
     private bool _gestureMultiTouch;
@@ -73,6 +74,46 @@ public sealed partial class TouchpadPage : Page, ILocalizablePage
         _gestureGuardHook.EscapePressed += OnEscapePressed;
 
         AddHandler(PointerWheelChangedEvent, new PointerEventHandler(OnPagePointerWheelChanged), handledEventsToo: true);
+        ResponsiveLayoutHelper.AttachResponsiveHandler(this, RootStack, ApplyResponsiveLayout);
+    }
+
+    private void ApplyResponsiveLayout(double w)
+    {
+        int tier = w < 560 ? 0 : (w < 640 ? 1 : (w < 780 ? 2 : (w < 880 ? 3 : 4)));
+        if (_lastLayoutTier == tier) return;
+        _lastLayoutTier = tier;
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            HeaderGrid, HeaderTitleArea, ResetTouchpadBtn,
+            isStacked: w < 640,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 14, rowSpacing: 10);
+
+        bool stackBanner = w < 780;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            CaptureBannerGrid, CaptureLeftRow, GestureGuardBadgeBorder,
+            isStacked: stackBanner,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 12, rowSpacing: 8);
+        GestureGuardBadgeBorder.HorizontalAlignment = stackBanner ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+
+        bool stackPadHeader = w < 560;
+        LiveCoordText.HorizontalAlignment = stackPadHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            PadHeaderGrid, PadDeviceRow, LiveCoordText,
+            isStacked: stackPadHeader,
+            wideFirstCol: new GridLength(1, GridUnitType.Star),
+            wideSecondCol: GridLength.Auto,
+            colSpacing: 12, rowSpacing: 4);
+
+        ResponsiveLayoutHelper.ApplyTwoPartSplit(
+            TouchpadMainGrid, TouchpadSurfaceCard, TouchpadSidePanel,
+            isStacked: w < 880,
+            wideFirstCol: new GridLength(1.6, GridUnitType.Star),
+            wideSecondCol: new GridLength(1, GridUnitType.Star),
+            colSpacing: 18, rowSpacing: 14);
     }
 
     public void ApplyLocalization()

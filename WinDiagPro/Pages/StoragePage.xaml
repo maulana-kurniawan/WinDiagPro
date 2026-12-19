@@ -4,26 +4,30 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel Padding="26,20,26,32" Spacing="18" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch">
+        <StackPanel x:Name="RootStack" Padding="26,20,26,32" Spacing="18" HorizontalAlignment="Stretch">
 
             <!-- Header -->
-            <Grid>
+            <Grid x:Name="HeaderGrid" ColumnSpacing="14" RowSpacing="10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Border Width="38" Height="38" CornerRadius="10" Background="#28F59E0B">
+                <Grid x:Name="HeaderTitleArea" Grid.Column="0" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="38" Height="38" CornerRadius="10" Background="#28F59E0B" VerticalAlignment="Center">
                         <FontIcon Glyph="&#xEDA2;" FontSize="18" Foreground="#FBBF24" />
                     </Border>
-                    <StackPanel VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock x:Name="PageTitleText" Text="Storage Health (SSD &amp; HDD)" Style="{StaticResource PageTitleStyle}" />
                         <TextBlock x:Name="PageSubtitleText" Text="Inspect NVMe SSD, SATA SSD, HDD health, temperature, wear level, S.M.A.R.T. attributes &amp; read benchmark." Style="{StaticResource MutedCaptionStyle}" />
                     </StackPanel>
-                </StackPanel>
+                </Grid>
 
-                <Button x:Name="ScanDrivesButton" Grid.Column="1" Click="ScanDrivesButton_Click" Style="{StaticResource AccentButtonStyle}" CornerRadius="8" Padding="14,8" VerticalAlignment="Center">
+                <Button x:Name="ScanDrivesButton" Grid.Column="1" Click="ScanDrivesButton_Click" Style="{StaticResource AccentButtonStyle}" CornerRadius="8" Padding="14,8" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE72C;" FontSize="13" />
                         <TextBlock x:Name="ScanDrivesBtnText" Text="Rescan Drives" FontWeight="SemiBold" />
@@ -45,45 +49,50 @@
             <ProgressBar x:Name="StorageLoadingBar" IsIndeterminate="True" Visibility="Collapsed" />
 
             <!-- Master-Detail Layout -->
-            <Grid ColumnSpacing="18">
+            <Grid x:Name="MasterDetailGrid" ColumnSpacing="18" RowSpacing="16">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="360" />
+                    <ColumnDefinition Width="320" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Drive Selector Cards -->
-                <StackPanel Grid.Column="0" Spacing="10">
+                <StackPanel x:Name="DriveSelectorColumn" Grid.Column="0" Spacing="10">
                     <TextBlock x:Name="DriveListHeader" Text="Drive Terdeteksi" Style="{StaticResource SectionHeaderStyle}" />
                     <StackPanel x:Name="DrivesListPanel" Spacing="10" />
                 </StackPanel>
 
                 <!-- Selected Drive Detail Inspector -->
-                <StackPanel Grid.Column="1" Spacing="14">
+                <StackPanel x:Name="DriveDetailColumn" Grid.Column="1" Spacing="14">
                     <!-- Selected Drive Hero -->
-                    <Border Style="{StaticResource DiagCardStyle}" Padding="20">
-                        <Grid ColumnSpacing="16">
+                    <Border Style="{StaticResource DiagCardStyle}" Padding="18">
+                        <Grid x:Name="SelectedDriveHeroGrid" ColumnSpacing="14" RowSpacing="12">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <Border x:Name="SelectedDriveIconBox" Width="58" Height="58" CornerRadius="14" Background="#28F59E0B">
-                                <FontIcon x:Name="SelectedDriveIcon" Glyph="&#xEDA2;" FontSize="26" Foreground="#FBBF24" />
-                            </Border>
+                            <Grid x:Name="SelectedDriveIdentityRow" Grid.Column="0" ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="SelectedDriveIconBox" Grid.Column="0" Width="54" Height="54" CornerRadius="14" Background="#28F59E0B" VerticalAlignment="Center">
+                                    <FontIcon x:Name="SelectedDriveIcon" Glyph="&#xEDA2;" FontSize="24" Foreground="#FBBF24" />
+                                </Border>
 
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock x:Name="DetailModelText" Text="Pilih Drive" FontSize="20" FontWeight="Bold" />
-                                    <Border x:Name="DetailMediaBadge" Background="#280EA5E9" CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock x:Name="DetailModelText" Text="Pilih Drive" FontSize="18.5" FontWeight="Bold" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Border x:Name="DetailMediaBadge" Background="#280EA5E9" CornerRadius="6" Padding="8,2" HorizontalAlignment="Left">
                                         <TextBlock x:Name="DetailMediaText" Text="-" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8" />
                                     </Border>
+                                    <TextBlock x:Name="DetailMetaText" Text="Bus: - • Firmware: - • Serial: -" Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="DetailTelemetrySource" Text="Sumber: -" FontSize="11" Foreground="#38BDF8" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock x:Name="DetailMetaText" Text="Bus: - • Firmware: - • Serial: -" Style="{StaticResource MutedCaptionStyle}" TextWrapping="Wrap" />
-                                <TextBlock x:Name="DetailTelemetrySource" Text="Sumber: -" FontSize="11" Foreground="#38BDF8" />
-                            </StackPanel>
+                            </Grid>
 
-                            <Border x:Name="DetailHealthPill" Grid.Column="2" VerticalAlignment="Center" Background="#2822C55E" CornerRadius="10" Padding="14,8">
+                            <Border x:Name="DetailHealthPill" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Background="#2822C55E" CornerRadius="10" Padding="14,8">
                                 <StackPanel HorizontalAlignment="Center">
                                     <TextBlock x:Name="DetailHealthPercentText" Text="100%" FontSize="22" FontWeight="Bold" Foreground="#4ADE80" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="DetailHealthStatusText" Text="Healthy" FontSize="11" FontWeight="SemiBold" Foreground="#4ADE80" HorizontalAlignment="Center" />
@@ -93,7 +102,7 @@
                     </Border>
 
                     <!-- KPI Metrics Row -->
-                    <Grid ColumnSpacing="10">
+                    <Grid x:Name="StorageKpiGrid" ColumnSpacing="10" RowSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
@@ -102,38 +111,38 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Style="{StaticResource DiagCardStyle}" Padding="12">
+                        <Border x:Name="KpiSizeCard" Grid.Column="0" Style="{StaticResource DiagCardStyle}" Padding="12">
                             <StackPanel Spacing="3">
                                 <TextBlock x:Name="KpiSizeLabel" Text="CAPACITY" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
-                                <TextBlock x:Name="KpiSizeText" Text="-" FontSize="16" FontWeight="Bold" />
+                                <TextBlock x:Name="KpiSizeText" Text="-" FontSize="15.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="1" Style="{StaticResource DiagCardStyle}" Padding="12">
+                        <Border x:Name="KpiTempCard" Grid.Column="1" Style="{StaticResource DiagCardStyle}" Padding="12">
                             <StackPanel Spacing="3">
                                 <TextBlock x:Name="KpiTempLabel" Text="DRIVE TEMP" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
-                                <TextBlock x:Name="KpiTempText" Text="-" FontSize="16" FontWeight="Bold" Foreground="#38BDF8" />
+                                <TextBlock x:Name="KpiTempText" Text="-" FontSize="15.5" FontWeight="Bold" Foreground="#38BDF8" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="2" Style="{StaticResource DiagCardStyle}" Padding="12">
+                        <Border x:Name="KpiWearCard" Grid.Column="2" Style="{StaticResource DiagCardStyle}" Padding="12">
                             <StackPanel Spacing="3">
                                 <TextBlock x:Name="KpiWearLabel" Text="WEAR LEVEL" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
-                                <TextBlock x:Name="KpiWearText" Text="-" FontSize="16" FontWeight="Bold" Foreground="#4ADE80" />
+                                <TextBlock x:Name="KpiWearText" Text="-" FontSize="15.5" FontWeight="Bold" Foreground="#4ADE80" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="3" Style="{StaticResource DiagCardStyle}" Padding="12">
+                        <Border x:Name="KpiPohCard" Grid.Column="3" Style="{StaticResource DiagCardStyle}" Padding="12">
                             <StackPanel Spacing="3">
                                 <TextBlock x:Name="KpiPohLabel" Text="POWER-ON" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
-                                <TextBlock x:Name="KpiPohText" Text="-" FontSize="16" FontWeight="Bold" />
+                                <TextBlock x:Name="KpiPohText" Text="-" FontSize="15.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="4" Style="{StaticResource DiagCardStyle}" Padding="12">
+                        <Border x:Name="KpiTbwCard" Grid.Column="4" Style="{StaticResource DiagCardStyle}" Padding="12">
                             <StackPanel Spacing="3">
                                 <TextBlock x:Name="KpiTbwLabel" Text="TOTAL TBW" FontSize="10" FontWeight="Bold" Foreground="{ThemeResource SubtleTextBrush}" />
-                                <TextBlock x:Name="KpiTbwText" Text="-" FontSize="16" FontWeight="Bold" Foreground="#A78BFA" />
+                                <TextBlock x:Name="KpiTbwText" Text="-" FontSize="15.5" FontWeight="Bold" Foreground="#A78BFA" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -141,9 +150,13 @@
                     <!-- Partitions & Quick Read Speed Test -->
                     <Border Style="{StaticResource DiagCardStyle}">
                         <StackPanel Spacing="12">
-                            <Grid>
-                                <TextBlock x:Name="PartitionsHeadingText" Text="Partitions &amp; Quick Read Speed Test" Style="{StaticResource SectionHeaderStyle}" />
-                                <TextBlock x:Name="BenchResultText" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80" HorizontalAlignment="Right" />
+                            <Grid x:Name="PartitionsHeaderGrid" ColumnSpacing="10" RowSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PartitionsHeadingText" Grid.Column="0" Text="Partitions &amp; Quick Read Speed Test" Style="{StaticResource SectionHeaderStyle}" />
+                                <TextBlock x:Name="BenchResultText" Grid.Column="1" Text="" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80" HorizontalAlignment="Right" TextWrapping="Wrap" />
                             </Grid>
                             <StackPanel x:Name="PartitionsPanel" Spacing="10" />
                         </StackPanel>
