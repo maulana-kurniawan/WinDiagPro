@@ -19,11 +19,20 @@ public sealed partial class FanPage : Page, ILocalizablePage
     private DispatcherTimer? _spinAnimTimer;
     private CancellationTokenSource? _thermalTestCts;
     private CancellationTokenSource? _rampTestCts;
+    private long _thermalRunId;
     private bool _isThermalTesting;
+    private bool _isThermalRamping;
+    private bool _isIdleAutoActive;
+    private double _currentThermalTargetPercent;
     private string? _activeTestingFanId;
     private int _lastLayoutTier = -1;
     private bool _isCompactFanCard;
     private bool _isNarrowFanButtons;
+
+    private static readonly Color BtnIdleColor = Color.FromArgb(255, 14, 165, 233);    // Sky Blue
+    private static readonly Color BtnMediumColor = Color.FromArgb(255, 34, 197, 94);   // Emerald Green
+    private static readonly Color BtnHighColor = Color.FromArgb(255, 244, 63, 94);     // Rose Red
+    private static readonly Color BtnRampColor = Color.FromArgb(255, 139, 92, 246);    // Violet Purple
 
     private readonly Dictionary<string, FanCardVisualRefs> _cardRefs = new();
     private readonly Dictionary<string, double> _manualOverridePercent = new();
@@ -81,7 +90,7 @@ public sealed partial class FanPage : Page, ILocalizablePage
             colSpacing: 10, rowSpacing: 10);
 
         bool compactCard = w < 780;
-        bool narrowBtns = w < 560;
+        bool narrowBtns = w < 390;
         if (_isCompactFanCard != compactCard || _isNarrowFanButtons != narrowBtns)
         {
             _isCompactFanCard = compactCard;
@@ -119,7 +128,13 @@ public sealed partial class FanPage : Page, ILocalizablePage
         if (!_isThermalTesting)
         {
             ThermalSpinBtnText.Text = Loc.T("Start Thermal Spin Test", "Mulai Tes Putar Termal");
-            ThermalSpinStatusText.Text = Loc.T("Ready — thermal safety guard active (max 86°C)", "Siap — proteksi suhu aktif (maks 86°C)");
+            ThermalSpinStatusText.Text = _isIdleAutoActive
+                ? GetIdleAutoStatusMessage()
+                : Loc.T("Ready — thermal safety guard active (max 86°C)", "Siap — proteksi suhu aktif (maks 86°C)");
+            if (_isIdleAutoActive)
+            {
+                ThermalSpinStatusText.Foreground = GetIdleStatusBrush();
+            }
         }
 
         if (_latestSnapshot is not null)
@@ -174,8 +189,55 @@ public sealed partial class FanPage : Page, ILocalizablePage
         _activeTestingFanId = null;
         _manualOverridePercent.Clear();
         _fanService.ResetAllFansToAuto();
+        ReturnToIdleAuto();
         _ = RefreshSnapshotAsync(rebuildCards: true);
     }
+
+    private void ReturnToIdleAuto()
+    {
+        Interlocked.Increment(ref _thermalRunId);
+        _thermalTestCts?.Cancel();
+        _rampTestCts?.Cancel();
+        _activeTestingFanId = null;
+        _isThermalTesting = false;
+        _isThermalRamping = false;
+        _isIdleAutoActive = true;
+        _currentThermalTargetPercent = 0;
+
+        ThermalSpinProgress.Value = 0;
+        ThermalSpinBtnText.Text = Loc.T("Start Thermal Spin Test", "Mulai Tes Putar Termal");
+        ThermalSpinIcon.Glyph = "\uE768";
+        ThermalSpinStatusText.Text = GetIdleAutoStatusMessage();
+        ThermalSpinStatusText.Foreground = GetIdleStatusBrush();
+
+        foreach (var kv in _cardRefs)
+        {
+            var fan = _latestSnapshot?.Fans.FirstOrDefault(f => f.Id == kv.Key);
+            var r = kv.Value;
+            r.SpeedBar.Value = fan?.SpeedPercent ?? (fan?.IsActive == true ? 35 : 0);
+            r.AngularVelocityDegPerTick = fan is not null ? ComputeAngularVelocity(fan) : 5.5;
+            r.RpmText.Text = fan?.Rpm.HasValue == true
+                ? $"{fan.Rpm.Value:N0} RPM"
+                : (fan?.SpeedPercent.HasValue == true ? $"{fan.SpeedPercent.Value:0}%" : "EC Auto");
+            r.StatusText.Text = Loc.T(
+                "Idle / Auto active — returning to default BIOS/EC control",
+                "Idle / Auto sedang dijalankan — kembali ke setelan bawaan BIOS/EC");
+        }
+    }
+
+    private static string GetIdleAutoStatusMessage() => Loc.T(
+        "Idle / Auto is active — returning to default settings.",
+        "Idle / Auto sedang dijalankan — kembali ke setelan bawaan.");
+
+    private SolidColorBrush GetIdleStatusBrush() => new(
+        ActualTheme == ElementTheme.Light
+            ? Color.FromArgb(255, 2, 132, 199)
+            : Color.FromArgb(255, 56, 189, 248));
+
+    private SolidColorBrush GetSubtleStatusBrush() => new(
+        ActualTheme == ElementTheme.Light
+            ? Color.FromArgb(255, 71, 85, 105)
+            : Color.FromArgb(255, 148, 163, 184));
 
     private void FanElevateBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -376,23 +438,25 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 };
                 right.Children.Add(slider);
 
-                var autoBtn = MakePresetButton("Auto", () =>
+                var autoBtn = MakeColoredPresetButton("Auto", BtnIdleColor, () =>
                 {
+                    _rampTestCts?.Cancel();
+                    _activeTestingFanId = null;
                     _manualOverridePercent.Remove(fan.Id);
                     _fanService.TryResetFanToAuto(fan.Id);
+                    _isIdleAutoActive = true;
+                    ThermalSpinStatusText.Text = GetIdleAutoStatusMessage();
+                    ThermalSpinStatusText.Foreground = GetIdleStatusBrush();
+                    if (_cardRefs.TryGetValue(fan.Id, out var vr))
+                    {
+                        vr.StatusText.Text = Loc.T(
+                            "Idle / Auto active — returning to default settings",
+                            "Idle / Auto sedang dijalankan — kembali ke setelan bawaan");
+                    }
                 });
-                var halfBtn = MakePresetButton("50%", () => slider.Value = 50);
-                var fullBtn = MakePresetButton("100%", () => slider.Value = 100);
-                var rampBtn = new Button
-                {
-                    Content = Loc.T("Spin Test", "Tes Putaran"),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(8, 5, 8, 5),
-                    FontSize = 11.5,
-                    Background = new SolidColorBrush(Color.FromArgb(45, 34, 197, 94)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(120, 74, 222, 128))
-                };
+                var halfBtn = MakeColoredPresetButton("50%", BtnMediumColor, () => slider.Value = 50);
+                var fullBtn = MakeColoredPresetButton("100%", BtnHighColor, () => slider.Value = 100);
+                var rampBtn = MakeColoredPresetButton(Loc.T("Spin Test", "Tes Putaran"), BtnRampColor, () => { });
                 rampBtn.Click += async (_, _) => await RunIndividualRampTestAsync(fan, slider, rampBtn);
 
                 var btnGrid = new Grid();
@@ -400,31 +464,23 @@ public sealed partial class FanPage : Page, ILocalizablePage
                 btnGrid.Children.Add(halfBtn);
                 btnGrid.Children.Add(fullBtn);
                 btnGrid.Children.Add(rampBtn);
-                ResponsiveLayoutHelper.ApplyUniformGrid(btnGrid, [autoBtn, halfBtn, fullBtn, rampBtn], _isNarrowFanButtons ? 2 : 4, colSpacing: 6, rowSpacing: 6);
+                ResponsiveLayoutHelper.ApplyUniformGrid(btnGrid, [autoBtn, halfBtn, fullBtn, rampBtn], _isNarrowFanButtons ? 1 : 2, colSpacing: 8, rowSpacing: 8);
                 right.Children.Add(btnGrid);
             }
             else
             {
                 var ecControls = new StackPanel { Spacing = 6 };
-                var stopBtn = MakePresetButton("Idle / Auto", () =>
-                {
-                    _thermalTestCts?.Cancel();
-                });
-                var medBtn = MakePresetButton(Loc.T("Medium (50%)", "Sedang (50%)"), () => StartThermalSpinLevel(15, 0.50, Loc.T("Medium (~50% Load)", "Sedang (~50% Beban)")));
-                var maxBtn = MakePresetButton(Loc.T("High (100%)", "Kencang (100%)"), () => StartThermalSpinLevel(18, 1.0, Loc.T("High (100% Spin-Up)", "Kencang (100% Spin-Up)")));
-                maxBtn.Background = new SolidColorBrush(Color.FromArgb(45, 245, 158, 11));
-                maxBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(130, 251, 191, 36));
-
-                var rampBtn = MakePresetButton("Ramp", () => StartThermalRampSequence());
-                rampBtn.Background = new SolidColorBrush(Color.FromArgb(45, 34, 197, 94));
-                rampBtn.BorderBrush = new SolidColorBrush(Color.FromArgb(130, 74, 222, 128));
+                var stopBtn = MakeColoredPresetButton("Idle / Auto", BtnIdleColor, ReturnToIdleAuto);
+                var medBtn = MakeColoredPresetButton(Loc.T("Medium (50%)", "Sedang (50%)"), BtnMediumColor, () => StartThermalSpinLevel(15, 0.50, Loc.T("Medium (~50% Load)", "Sedang (~50% Beban)")));
+                var maxBtn = MakeColoredPresetButton(Loc.T("High (100%)", "Kencang (100%)"), BtnHighColor, () => StartThermalSpinLevel(18, 1.0, Loc.T("High (100% Spin-Up)", "Kencang (100% Spin-Up)")));
+                var rampBtn = MakeColoredPresetButton("Ramp", BtnRampColor, StartThermalRampSequence);
 
                 var modeGrid = new Grid();
                 modeGrid.Children.Add(stopBtn);
                 modeGrid.Children.Add(medBtn);
                 modeGrid.Children.Add(maxBtn);
                 modeGrid.Children.Add(rampBtn);
-                ResponsiveLayoutHelper.ApplyUniformGrid(modeGrid, [stopBtn, medBtn, maxBtn, rampBtn], _isNarrowFanButtons ? 2 : 4, colSpacing: 6, rowSpacing: 6);
+                ResponsiveLayoutHelper.ApplyUniformGrid(modeGrid, [stopBtn, medBtn, maxBtn, rampBtn], _isNarrowFanButtons ? 1 : 2, colSpacing: 8, rowSpacing: 8);
                 ecControls.Children.Add(modeGrid);
 
                 ecControls.Children.Add(new TextBlock
@@ -466,20 +522,54 @@ public sealed partial class FanPage : Page, ILocalizablePage
         foreach (var fan in fans)
         {
             if (!_cardRefs.TryGetValue(fan.Id, out var r)) continue;
-            r.RpmText.Text = fan.Rpm.HasValue
-                ? $"{fan.Rpm.Value:N0} RPM"
-                : (_isThermalTesting ? Loc.T("Spin-Up Active", "Spin-Up Aktif") : (fan.SpeedPercent.HasValue ? $"{fan.SpeedPercent.Value:0}%" : "EC Auto"));
+            if (fan.Rpm.HasValue)
+            {
+                r.RpmText.Text = $"{fan.Rpm.Value:N0} RPM";
+            }
+            else if (_isThermalTesting)
+            {
+                r.RpmText.Text = _isThermalRamping
+                    ? $"Ramp ↑ {_currentThermalTargetPercent:0}%"
+                    : Loc.T($"Load {_currentThermalTargetPercent:0}%", $"Beban {_currentThermalTargetPercent:0}%");
+            }
+            else
+            {
+                r.RpmText.Text = fan.SpeedPercent.HasValue ? $"{fan.SpeedPercent.Value:0}%" : "EC Auto";
+            }
+
             if (_activeTestingFanId != fan.Id)
             {
-                r.StatusText.Text = _isThermalTesting ? Loc.T("Testing fan spin response...", "Menguji respons putaran kipas...") : fan.StatusText;
+                if (_isThermalTesting)
+                {
+                    r.StatusText.Text = _isThermalRamping
+                        ? Loc.T(
+                            $"Ramping up gradually ({_currentThermalTargetPercent:0}%)...",
+                            $"Menaikkan beban bertahap ({_currentThermalTargetPercent:0}%)...")
+                        : Loc.T("Testing fan spin response...", "Menguji respons putaran kipas...");
+                }
+                else if (_isIdleAutoActive)
+                {
+                    r.StatusText.Text = Loc.T(
+                        "Idle / Auto active — returning to default BIOS/EC control",
+                        "Idle / Auto sedang dijalankan — kembali ke setelan bawaan BIOS/EC");
+                }
+                else
+                {
+                    r.StatusText.Text = fan.StatusText;
+                }
             }
+
             if (fan.SpeedPercent.HasValue)
             {
                 r.SpeedBar.Value = fan.SpeedPercent.Value;
             }
             else if (_isThermalTesting)
             {
-                r.SpeedBar.Value = 88;
+                r.SpeedBar.Value = _currentThermalTargetPercent;
+            }
+            else
+            {
+                r.SpeedBar.Value = fan.IsActive ? 35 : 0;
             }
             r.AngularVelocityDegPerTick = ComputeAngularVelocity(fan);
         }
@@ -487,7 +577,10 @@ public sealed partial class FanPage : Page, ILocalizablePage
 
     private double ComputeAngularVelocity(FanInfo fan)
     {
-        if (_isThermalTesting) return 22.0;
+        if (_isThermalTesting)
+        {
+            return Math.Clamp(4.0 + (_currentThermalTargetPercent * 0.20), 4.0, 24.0);
+        }
         if (fan.Rpm.HasValue)
         {
             if (fan.Rpm.Value <= 10) return 0.0;
@@ -507,24 +600,25 @@ public sealed partial class FanPage : Page, ILocalizablePage
         var ct = _rampTestCts.Token;
 
         _activeTestingFanId = fan.Id;
+        _isIdleAutoActive = false;
         btn.IsEnabled = false;
 
         try
         {
-            int[] steps = [40, 70, 100];
+            int[] steps = [20, 30, 40, 50, 60, 70, 80, 90, 100];
             foreach (int pct in steps)
             {
                 ct.ThrowIfCancellationRequested();
                 slider.Value = pct;
                 if (_cardRefs.TryGetValue(fan.Id, out var vr))
-                    vr.StatusText.Text = Loc.T($"Auto Spin Test: {pct}% — listen & watch RPM...", $"Tes Putaran Otomatis: {pct}% — dengarkan & pantau RPM...");
-                await Task.Delay(2500, ct);
+                    vr.StatusText.Text = Loc.T($"Gradual Ramp Up: {pct}% — listen & watch RPM...", $"Ramp Naik Bertahap: {pct}% — dengarkan & pantau RPM...");
+                await Task.Delay(1200, ct);
             }
 
             _fanService.TryResetFanToAuto(fan.Id);
             _manualOverridePercent.Remove(fan.Id);
             if (_cardRefs.TryGetValue(fan.Id, out var doneVr))
-                doneVr.StatusText.Text = Loc.T("Spin Test Complete ✓ (Returned to Auto)", "Tes Putaran Selesai ✓ (Kembali ke Auto)");
+                doneVr.StatusText.Text = Loc.T("Gradual Ramp Complete ✓ (Returned to Auto)", "Ramp Bertahap Selesai ✓ (Kembali ke Auto)");
         }
         catch (OperationCanceledException) { }
         finally
@@ -538,7 +632,7 @@ public sealed partial class FanPage : Page, ILocalizablePage
     {
         if (_isThermalTesting)
         {
-            _thermalTestCts?.Cancel();
+            ReturnToIdleAuto();
             return;
         }
 
@@ -547,117 +641,153 @@ public sealed partial class FanPage : Page, ILocalizablePage
 
     private async void StartThermalSpinLevel(int durationSec, double intensity, string levelLabel)
     {
-        if (_isThermalTesting)
-        {
-            _thermalTestCts?.Cancel();
-            await Task.Delay(150);
-        }
+        long runId = Interlocked.Increment(ref _thermalRunId);
+        _thermalTestCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _thermalTestCts = cts;
+        var ct = cts.Token;
 
         _isThermalTesting = true;
-        _thermalTestCts = new CancellationTokenSource();
+        _isThermalRamping = false;
+        _isIdleAutoActive = false;
+        _currentThermalTargetPercent = Math.Round(intensity * 100.0);
+
         ThermalSpinBtnText.Text = Loc.T("Stop Test", "Hentikan Tes");
         ThermalSpinIcon.Glyph = "\uE71A";
         ThermalSpinProgress.Maximum = durationSec;
         ThermalSpinProgress.Value = 0;
+        ThermalSpinStatusText.Foreground = GetSubtleStatusBrush();
         ThermalSpinStatusText.Text = Loc.T(
             $"Mode {levelLabel} — triggering fan spin-up (max 86°C guard)...",
             $"Mode {levelLabel} — memicu putaran kipas (proteksi maks 86°C)...");
 
         _ = _fanService.SetWindowsCoolingPolicyAsync(true);
 
-        double animSpeed = intensity >= 0.9 ? 23.0 : 12.5;
+        double animSpeed = Math.Clamp(4.0 + (_currentThermalTargetPercent * 0.20), 4.0, 24.0);
         foreach (var r in _cardRefs.Values)
         {
             r.AngularVelocityDegPerTick = animSpeed;
-            r.SpeedBar.Value = intensity >= 0.9 ? 92 : 55;
+            r.SpeedBar.Value = _currentThermalTargetPercent;
+            r.RpmText.Text = Loc.T($"Load {_currentThermalTargetPercent:0}%", $"Beban {_currentThermalTargetPercent:0}%");
+            r.StatusText.Text = Loc.T($"Mode {levelLabel} active...", $"Mode {levelLabel} aktif...");
         }
 
         try
         {
             await _fanService.RunSafeThermalSpinUpAsync(durationSec, intensity, (sec, maxTemp) =>
             {
+                if (Volatile.Read(ref _thermalRunId) != runId) return;
                 DispatcherQueue.TryEnqueue(() =>
                 {
+                    if (Volatile.Read(ref _thermalRunId) != runId) return;
                     ThermalSpinProgress.Value = sec;
                     ThermalSpinStatusText.Text = maxTemp > 0
                         ? Loc.T($"[{levelLabel}] {sec}/{durationSec}s  •  Temp: {maxTemp:0.#} °C", $"[{levelLabel}] {sec}/{durationSec} dtk  •  Suhu: {maxTemp:0.#} °C")
                         : Loc.T($"[{levelLabel}] {sec}/{durationSec}s  •  Triggering EC fan curve...", $"[{levelLabel}] {sec}/{durationSec} dtk  •  Memicu kurva kipas EC...");
                 });
-            }, _thermalTestCts.Token);
+            }, ct);
 
+            if (Volatile.Read(ref _thermalRunId) != runId) return;
             ThermalSpinStatusText.Text = Loc.T(
                 $"{levelLabel} test complete ✓ Fan will gradually slow down.",
                 $"Tes {levelLabel} selesai ✓ Kipas akan kembali pelan secara bertahap.");
         }
         catch (OperationCanceledException)
         {
-            ThermalSpinStatusText.Text = Loc.T("Test stopped — fan returning to Idle/Auto.", "Tes dihentikan — kipas kembali ke mode Idle/Auto.");
+            // ReturnToIdleAuto() or a newly started test already updated the status text.
         }
         finally
         {
-            _isThermalTesting = false;
-            ThermalSpinBtnText.Text = Loc.T("Start Thermal Spin Test", "Mulai Tes Putar Termal");
-            ThermalSpinIcon.Glyph = "\uE768";
-            await RefreshSnapshotAsync(rebuildCards: false);
+            if (Volatile.Read(ref _thermalRunId) == runId)
+            {
+                _isThermalTesting = false;
+                _isThermalRamping = false;
+                _currentThermalTargetPercent = 0;
+                ThermalSpinBtnText.Text = Loc.T("Start Thermal Spin Test", "Mulai Tes Putar Termal");
+                ThermalSpinIcon.Glyph = "\uE768";
+                await RefreshSnapshotAsync(rebuildCards: false);
+            }
         }
     }
 
     private async void StartThermalRampSequence()
     {
-        if (_isThermalTesting)
-        {
-            _thermalTestCts?.Cancel();
-            await Task.Delay(150);
-        }
+        const int totalSeconds = 20;
+        long runId = Interlocked.Increment(ref _thermalRunId);
+        _thermalTestCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _thermalTestCts = cts;
+        var ct = cts.Token;
 
         _isThermalTesting = true;
-        _thermalTestCts = new CancellationTokenSource();
-        var ct = _thermalTestCts.Token;
+        _isThermalRamping = true;
+        _isIdleAutoActive = false;
+        _currentThermalTargetPercent = 20;
+
         ThermalSpinBtnText.Text = Loc.T("Stop Ramp", "Hentikan Ramp");
         ThermalSpinIcon.Glyph = "\uE71A";
-        ThermalSpinProgress.Maximum = 18;
+        ThermalSpinProgress.Maximum = totalSeconds;
         ThermalSpinProgress.Value = 0;
+        ThermalSpinStatusText.Foreground = GetSubtleStatusBrush();
 
         _ = _fanService.SetWindowsCoolingPolicyAsync(true);
 
         try
         {
-            foreach (var r in _cardRefs.Values) { r.AngularVelocityDegPerTick = 12.0; r.SpeedBar.Value = 50; }
-            await _fanService.RunSafeThermalSpinUpAsync(6, 0.50, (sec, maxTemp) =>
+            bool thermalCutoff = await _fanService.RunSafeThermalRampAsync(totalSeconds, 0.20, 1.00, (sec, intensity, maxTemp) =>
             {
+                if (Volatile.Read(ref _thermalRunId) != runId) return;
                 DispatcherQueue.TryEnqueue(() =>
                 {
+                    if (Volatile.Read(ref _thermalRunId) != runId) return;
+                    double pct = Math.Round(intensity * 100.0);
+                    _currentThermalTargetPercent = pct;
                     ThermalSpinProgress.Value = sec;
-                    ThermalSpinStatusText.Text = Loc.T(
-                        $"[Ramp 1/2: Medium] {sec}/18s  •  Temp: {maxTemp:0.#} °C",
-                        $"[Ramp 1/2: Sedang] {sec}/18 dtk  •  Suhu: {maxTemp:0.#} °C");
+                    ThermalSpinStatusText.Text = maxTemp > 0
+                        ? Loc.T(
+                            $"[Ramp ↑ {pct:0}%] {sec}/{totalSeconds}s  •  Temp: {maxTemp:0.#} °C",
+                            $"[Ramp ↑ {pct:0}%] {sec}/{totalSeconds} dtk  •  Suhu: {maxTemp:0.#} °C")
+                        : Loc.T(
+                            $"[Ramp ↑ {pct:0}%] {sec}/{totalSeconds}s  •  Increasing load gradually...",
+                            $"[Ramp ↑ {pct:0}%] {sec}/{totalSeconds} dtk  •  Menaikkan beban bertahap...");
+
+                    double animSpeed = Math.Clamp(4.0 + (pct * 0.20), 4.0, 24.0);
+                    foreach (var r in _cardRefs.Values)
+                    {
+                        r.AngularVelocityDegPerTick = animSpeed;
+                        r.SpeedBar.Value = pct;
+                        r.RpmText.Text = $"Ramp ↑ {pct:0}%";
+                        r.StatusText.Text = Loc.T(
+                            $"Ramping up gradually ({pct:0}%)...",
+                            $"Menaikkan beban bertahap ({pct:0}%)...");
+                    }
                 });
             }, ct);
 
-            foreach (var r in _cardRefs.Values) { r.AngularVelocityDegPerTick = 24.0; r.SpeedBar.Value = 96; }
-            await _fanService.RunSafeThermalSpinUpAsync(12, 1.0, (sec, maxTemp) =>
-            {
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    ThermalSpinProgress.Value = 6 + sec;
-                    ThermalSpinStatusText.Text = Loc.T(
-                        $"[Ramp 2/2: High] {6 + sec}/18s  •  Temp: {maxTemp:0.#} °C",
-                        $"[Ramp 2/2: Kencang] {6 + sec}/18 dtk  •  Suhu: {maxTemp:0.#} °C");
-                });
-            }, ct);
-
-            ThermalSpinStatusText.Text = Loc.T("Stepped Ramp test complete ✓ Listen for fan slowing back to Auto.", "Tes Ramp Bertahap selesai ✓ Dengarkan kipas melambat kembali ke Auto.");
+            if (Volatile.Read(ref _thermalRunId) != runId) return;
+            ThermalSpinStatusText.Text = thermalCutoff
+                ? Loc.T(
+                    "Ramp stopped early by 86°C thermal guard — fan returning to Auto.",
+                    "Ramp dihentikan otomatis oleh proteksi suhu 86°C — kipas kembali ke Auto.")
+                : Loc.T(
+                    "Gradual Ramp-Up (20% → 100%) complete ✓ Listen for fan slowing back to Auto.",
+                    "Tes Ramp Bertahap (20% → 100%) selesai ✓ Dengarkan kipas melambat kembali ke Auto.");
         }
         catch (OperationCanceledException)
         {
-            ThermalSpinStatusText.Text = Loc.T("Ramp test stopped by user.", "Tes Ramp dihentikan oleh pengguna.");
+            // ReturnToIdleAuto() or a newly started test already updated the status text.
         }
         finally
         {
-            _isThermalTesting = false;
-            ThermalSpinBtnText.Text = Loc.T("Start Thermal Spin Test", "Mulai Tes Putar Termal");
-            ThermalSpinIcon.Glyph = "\uE768";
-            await RefreshSnapshotAsync(rebuildCards: false);
+            if (Volatile.Read(ref _thermalRunId) == runId)
+            {
+                _isThermalTesting = false;
+                _isThermalRamping = false;
+                _currentThermalTargetPercent = 0;
+                ThermalSpinBtnText.Text = Loc.T("Start Thermal Spin Test", "Mulai Tes Putar Termal");
+                ThermalSpinIcon.Glyph = "\uE768";
+                await RefreshSnapshotAsync(rebuildCards: false);
+            }
         }
     }
 
@@ -714,16 +844,38 @@ public sealed partial class FanPage : Page, ILocalizablePage
         }
     }
 
-    private static Button MakePresetButton(string text, Action onClick)
+    private static Button MakeColoredPresetButton(string text, Color accent, Action onClick)
     {
+        var bg = Color.FromArgb(52, accent.R, accent.G, accent.B);
+        var hoverBg = Color.FromArgb(84, accent.R, accent.G, accent.B);
+        var pressedBg = Color.FromArgb(112, accent.R, accent.G, accent.B);
+        var border = Color.FromArgb(165, accent.R, accent.G, accent.B);
+        var hoverBorder = Color.FromArgb(220, accent.R, accent.G, accent.B);
+
         var b = new Button
         {
-            Content = text,
+            Content = new TextBlock
+            {
+                Text = text,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.WrapWholeWords
+            },
             HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(7, 5, 7, 5),
-            FontSize = 11.5
+            Padding = new Thickness(8, 6, 8, 6),
+            Background = new SolidColorBrush(bg),
+            BorderBrush = new SolidColorBrush(border),
+            BorderThickness = new Thickness(1.2)
         };
+        b.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(hoverBg);
+        b.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(pressedBg);
+        b.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(hoverBorder);
+        b.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(hoverBorder);
         b.Click += (_, _) => onClick();
         return b;
     }

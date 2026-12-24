@@ -623,6 +623,99 @@ public sealed class FanService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs a smooth, gradual CPU thermal ramp-up from <paramref name="startIntensity"/> to <paramref name="endIntensity"/>
+    /// using real-time duty-cycle modulation across CPU cores with an automatic 86°C thermal safety cutoff.
+    /// Returns true if the test stopped early due to reaching the 86°C safety limit.
+    /// </summary>
+    public async Task<bool> RunSafeThermalRampAsync(
+        int durationSeconds,
+        double startIntensity,
+        double endIntensity,
+        Action<int, double, double> onProgress,
+        CancellationToken ct)
+    {
+        durationSeconds = Math.Clamp(durationSeconds, 6, 30);
+        startIntensity = Math.Clamp(startIntensity, 0.15, 1.0);
+        endIntensity = Math.Clamp(endIntensity, startIntensity, 1.0);
+
+        double currentIntensity = startIntensity;
+        int threads = Math.Max(1, Environment.ProcessorCount);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        long windowTicks = Math.Max(1, Stopwatch.Frequency / 50); // 20 ms PWM duty window
+
+        var workers = new List<Task>(threads);
+        for (int i = 0; i < threads; i++)
+        {
+            workers.Add(Task.Run(() =>
+            {
+                double acc = 1.0001;
+                while (!linked.Token.IsCancellationRequested)
+                {
+                    double duty = Volatile.Read(ref currentIntensity);
+                    if (duty >= 0.98)
+                    {
+                        for (int k = 0; k < 45_000; k++)
+                        {
+                            acc = Math.Sqrt(acc * acc + 1.234567) % 10000.0 + 1.0;
+                        }
+                        continue;
+                    }
+
+                    long startTick = Stopwatch.GetTimestamp();
+                    long busyTicks = (long)(windowTicks * Math.Clamp(duty, 0.15, 0.98));
+
+                    while (!linked.Token.IsCancellationRequested && (Stopwatch.GetTimestamp() - startTick) < busyTicks)
+                    {
+                        for (int k = 0; k < 6_000; k++)
+                        {
+                            acc = Math.Sqrt(acc * acc + 1.234567) % 10000.0 + 1.0;
+                        }
+                    }
+
+                    long elapsed = Stopwatch.GetTimestamp() - startTick;
+                    int sleepMs = (int)(((windowTicks - elapsed) * 1000.0) / Stopwatch.Frequency);
+                    if (sleepMs >= 1 && !linked.Token.IsCancellationRequested)
+                    {
+                        Thread.Sleep(sleepMs);
+                    }
+                }
+                GC.KeepAlive(acc);
+            }, linked.Token));
+        }
+
+        bool reachedThermalLimit = false;
+        try
+        {
+            onProgress(0, startIntensity, 0);
+            for (int sec = 1; sec <= durationSeconds; sec++)
+            {
+                ct.ThrowIfCancellationRequested();
+                double progress = durationSeconds <= 1 ? 1.0 : (double)(sec - 1) / (durationSeconds - 1);
+                double intensity = startIntensity + (endIntensity - startIntensity) * progress;
+                Volatile.Write(ref currentIntensity, intensity);
+
+                await Task.Delay(1000, ct);
+                var snap = await ReadSnapshotAsync();
+                double maxTemp = snap.Temperatures.Count > 0 ? snap.Temperatures.Max(t => t.TemperatureC) : 0;
+                onProgress(sec, intensity, maxTemp);
+
+                if (maxTemp >= 86.0)
+                {
+                    reachedThermalLimit = true;
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            linked.Cancel();
+            try { await Task.WhenAll(workers); } catch { }
+        }
+
+        return reachedThermalLimit;
+    }
+
     public void Dispose()
     {
         ResetAllFansToAuto();
