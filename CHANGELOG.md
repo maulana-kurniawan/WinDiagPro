@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada **WinDiag Pro** dicatat pada file ini.
 
+## [1.0.4] - 2026-12-24
+
+### Changes
+- Maintenance release v1.0.4
+
 ## [1.0.3] - 2026-12-24
 
 ### Changes
