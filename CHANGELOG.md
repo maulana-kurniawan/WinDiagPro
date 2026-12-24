@@ -2,6 +2,11 @@
 
 Semua perubahan penting pada **WinDiag Pro** dicatat pada file ini.
 
+## [1.0.3] - 2026-12-24
+
+### Changes
+- fix(fan): distinct 2x2 buttons, Idle/Auto status feedback, and gradual ramp-up
+
 ## [1.0.2] - 2026-12-19
 
 ### Changes
