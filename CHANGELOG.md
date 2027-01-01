@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada **WinDiag Pro** dicatat pada file ini.
 
+## [2.0.0] - 2027-01-01
+
+### Changed
+- **Full Pure-Rust Rewrite (Single Standalone EXE)**: Rewrote WinDiag Pro entirely in Rust using `eframe` / `egui` (OpenGL) and native Windows APIs (`windows`, `wmi`, `cpal`, Media Foundation, HID Raw Input, NVMe IOCTL) with statically linked CRT (`+crt-static`).
+- **Zero External Dependencies**: Completely removed .NET 8, WinUI 3 / Windows App SDK, and WebView2/Electron requirements — runs directly from a single lightweight `WinDiagPro.exe`.
+- **Modern Responsive Native UI**: Custom Fluent-inspired Dark/Light themes with native Windows 11 DWM titlebar sync, crisp vector icons, Segoe UI typography, live bilingual `EN / ID` switching, and fluid responsive layouts across all 9 diagnostic views.
+- **Full Hardware Feature Parity**: Preserved all 9 diagnostic modules including 6 Lenovo-style keyboard layouts (default 78-Key Ultrabook), 1:1 Precision Touchpad green overlay with cursor lock (`ESC` restore) & Windows 11 `TouchpadGesturesController` COM ABI, zero-copy live Media Foundation camera preview, race-free WASAPI speaker/microphone tests, interactive Battery Capacity History chart, NVMe/SATA S.M.A.R.T. + quick read benchmark, and antivirus-safe Fan/Thermal diagnostics with 2×2 colored controls & gradual 20% → 100% Ramp-Up (86°C safety cutoff).
+- **Updated Build & Release Automation**: Updated `build.bat`, `run.ps1`, `release.bat`, `release.sh`, and `.github/workflows/release.yml` to compile and publish both a standalone `WinDiagPro-vX.Y.Z-win-x64.exe` and portable ZIP with SHA-256 checksums.
+
 ## [1.0.4] - 2026-12-24
 
 ### Changes

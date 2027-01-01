@@ -7,8 +7,8 @@ exit /b %ERRORLEVEL%
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $env:RELEASE_SCRIPT_DIR
 
-$csprojFile = 'WinDiagPro\WinDiagPro.csproj'
-$manifestFile = 'WinDiagPro\app.manifest'
+$cargoFile = 'Cargo.toml'
+$manifestFile = 'app.manifest'
 $changelogFile = 'CHANGELOG.md'
 $bump = 'auto'
 $dryRun = $false
@@ -21,11 +21,11 @@ function Show-Usage {
 Usage: release.bat [auto|patch|minor|major|current|X.Y[.Z]] [options]
 
 Version bump modes (default: auto):
-  auto           If WinDiagPro.csproj <Version> is newer than latest git tag,
+  auto           If Cargo.toml version is newer than latest git tag,
                  tag that version directly; otherwise increment patch (+0.0.1)
-  patch          Increment patch version (e.g. 1.0.0 -> 1.0.1)
-  minor          Increment minor version (e.g. 1.0.0 -> 1.1.0)
-  major          Increment major version (e.g. 1.0.0 -> 2.0.0)
+  patch          Increment patch version (e.g. 2.0.0 -> 2.0.1)
+  minor          Increment minor version (e.g. 2.0.0 -> 2.1.0)
+  major          Increment major version (e.g. 2.0.0 -> 3.0.0)
   current        Use current version without incrementing (if untagged)
   X.Y[.Z]        Explicit version (optional leading 'v' and -prerelease allowed)
 
@@ -63,8 +63,8 @@ while ($i -lt $args.Count) {
   $i++
 }
 
-if (-not (Test-Path -LiteralPath $csprojFile)) {
-  Write-Host "Error: $csprojFile not found. Run this script from the repository root." -ForegroundColor Red
+if (-not (Test-Path -LiteralPath $cargoFile)) {
+  Write-Host "Error: $cargoFile not found. Run this script from the repository root." -ForegroundColor Red
   exit 1
 }
 
@@ -116,11 +116,11 @@ foreach ($t in $tags) {
   }
 }
 
-# 2. Detect <Version> in WinDiagPro/WinDiagPro.csproj
-$csprojPath = (Resolve-Path -LiteralPath $csprojFile).Path
-$csprojText = [System.IO.File]::ReadAllText($csprojPath, [System.Text.Encoding]::UTF8)
+# 2. Detect version in Cargo.toml
+$cargoPath = (Resolve-Path -LiteralPath $cargoFile).Path
+$cargoText = [System.IO.File]::ReadAllText($cargoPath, [System.Text.Encoding]::UTF8)
 $projVer = '0.0.0'
-if ($csprojText -match '<Version>([^<]+)</Version>') {
+if ($cargoText -match '(?m)^version\s*=\s*"([^"]+)"') {
   $projVer = $Matches[1].Trim()
 }
 
@@ -133,7 +133,7 @@ if ($tagVer -and $tagCode -ge $projCode) {
   $currentSource = "git tag ($latestTag)"
 } else {
   $currentVer = $projVer
-  $currentSource = "$csprojFile (untagged)"
+  $currentSource = "$cargoFile (untagged)"
 }
 
 $cur = Get-VersionParts $currentVer
@@ -201,10 +201,10 @@ $ErrorActionPreference = $prevPref
 if (-not $remoteUrl) { $remoteUrl = '(not configured)' }
 
 Write-Host '========================================' -ForegroundColor Cyan
-Write-Host ' WinDiag Pro Release (GitHub ZIP)' -ForegroundColor Cyan
+Write-Host ' WinDiag Pro Release (Rust Single EXE)' -ForegroundColor Cyan
 Write-Host '========================================' -ForegroundColor Cyan
 Write-Host " Current version : $currentVer (from $currentSource)"
-Write-Host " Release version : $newVer (Assembly/File $newFileVer)" -ForegroundColor Green
+Write-Host " Release version : $newVer (Manifest $newFileVer)" -ForegroundColor Green
 Write-Host " Git tag         : $newTag" -ForegroundColor Green
 Write-Host " Changelog       : $changelogAction"
 if ($noPush) {
@@ -237,12 +237,10 @@ if (-not $autoYes) {
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 Write-Host ''
-Write-Host "[1/4] Updating $csprojFile, $manifestFile, and $changelogFile..."
-$updatedCsproj = [regex]::Replace($csprojText, '<Version>[^<]+</Version>', "<Version>$newVer</Version>")
-$updatedCsproj = [regex]::Replace($updatedCsproj, '<AssemblyVersion>[^<]+</AssemblyVersion>', "<AssemblyVersion>$newFileVer</AssemblyVersion>")
-$updatedCsproj = [regex]::Replace($updatedCsproj, '<FileVersion>[^<]+</FileVersion>', "<FileVersion>$newFileVer</FileVersion>")
-$updatedCsproj = [regex]::Replace($updatedCsproj, '<InformationalVersion>[^<]+</InformationalVersion>', "<InformationalVersion>$newVer</InformationalVersion>")
-[System.IO.File]::WriteAllText($csprojPath, $updatedCsproj, $utf8NoBom)
+Write-Host "[1/4] Updating $cargoFile, $manifestFile, and $changelogFile..."
+$rxCargo = [regex]'(?m)^version\s*=\s*"[^"]+"'
+$updatedCargo = $rxCargo.Replace($cargoText, "version = `"$newVer`"", 1)
+[System.IO.File]::WriteAllText($cargoPath, $updatedCargo, $utf8NoBom)
 
 if (Test-Path -LiteralPath $manifestFile) {
   $manifestPath = (Resolve-Path -LiteralPath $manifestFile).Path
@@ -272,7 +270,7 @@ switch ($changelogAction) {
 }
 
 Write-Host '[2/4] Committing version/changelog updates...'
-git add $csprojFile $manifestFile $changelogFile
+git add $cargoFile $manifestFile $changelogFile
 $ErrorActionPreference = 'Continue'
 git diff --cached --quiet
 $hasStaged = ($LASTEXITCODE -ne 0)
@@ -294,7 +292,7 @@ if (-not $noPush) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   git push $remote $newTag
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  Write-Host "Done! Tag $newTag pushed to $remote (GitHub Actions ZIP release triggered)." -ForegroundColor Green
+  Write-Host "Done! Tag $newTag pushed to $remote (GitHub Actions release triggered)." -ForegroundColor Green
 } else {
   Write-Host '[4/4] Skipped push (--no-push). Push manually with:'
   Write-Host "      git push $remote HEAD && git push $remote $newTag"
