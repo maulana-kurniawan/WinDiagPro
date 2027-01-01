@@ -1,0 +1,13 @@
+pub mod app;
+pub mod battery;
+pub mod camera;
+pub mod dashboard;
+pub mod fan;
+pub mod icons;
+pub mod keyboard;
+pub mod microphone;
+pub mod speaker;
+pub mod storage;
+pub mod theme;
+pub mod touchpad;
+pub mod widgets;

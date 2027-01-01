@@ -1,0 +1,55 @@
+[package]
+name = "WinDiagPro"
+version = "2.0.0"
+edition = "2021"
+authors = ["WinDiag Pro Contributors"]
+license = "MIT"
+description = "Ultra-lightweight pure-Rust single-executable Windows hardware diagnostics suite with zero external dependencies"
+
+[[bin]]
+name = "WinDiagPro"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "clipboard"] }
+egui = { version = "0.38.1", default-features = false, features = ["default_fonts"] }
+raw-window-handle = "0.6"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+cpal = "0.18.2"
+wmi = "0.18.4"
+serde = { version = "1.0", features = ["derive"] }
+quick-xml = "0.43.0"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_MediaFoundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_UI_Input",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
