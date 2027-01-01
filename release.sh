@@ -17,8 +17,9 @@ CHANGELOG_FILE="CHANGELOG.md"
 BUMP="auto"
 DRY_RUN=0
 NO_PUSH=0
+FORCE_PUSH=0
 AUTO_YES=0
-REMOTE="origin"
+REMOTE=""
 
 usage() {
   cat <<'EOF'
@@ -36,8 +37,9 @@ Version bump modes (default: auto):
 Options:
   -n, --dry-run  Preview version, changelog, and git tag without modifying anything
   --no-push      Commit and create git tag locally without pushing to remote
+  -f, --force    Allow overwriting existing tag & force-push commit/tag (--force-push)
   -y, --yes      Skip confirmation prompt
-  --remote NAME  Git remote to push to (default: origin)
+  --remote NAME  Git remote to push to (default: tracked branch remote or origin)
   -h, --help     Show this help message
 EOF
 }
@@ -47,6 +49,7 @@ while [[ $# -gt 0 ]]; do
     auto|patch|minor|major|current) BUMP="$1"; shift ;;
     -n|--dry-run) DRY_RUN=1; shift ;;
     --no-push) NO_PUSH=1; shift ;;
+    -f|--force|--force-push) FORCE_PUSH=1; shift ;;
     -y|--yes) AUTO_YES=1; shift ;;
     --remote)
       if [[ $# -lt 2 ]]; then echo "Error: --remote requires a value" >&2; exit 1; fi
@@ -138,9 +141,13 @@ NEW_FILE_VER="$(parse_file_ver "$NEW_VER")"
 NEW_TAG="v${NEW_VER}"
 TODAY="$(date +%Y-%m-%d)"
 
+TAG_EXISTS=0
 if git rev-parse -q --verify "refs/tags/${NEW_TAG}" >/dev/null 2>&1; then
-  echo "Error: Git tag '${NEW_TAG}' already exists." >&2
-  exit 1
+  TAG_EXISTS=1
+  if [[ "$FORCE_PUSH" -eq 0 ]]; then
+    echo "Error: Git tag '${NEW_TAG}' already exists. Use --force to overwrite the tag and force-push." >&2
+    exit 1
+  fi
 fi
 
 if [[ -n "$LATEST_TAG" ]]; then
@@ -161,6 +168,13 @@ if [[ -f "$CHANGELOG_FILE" ]]; then
   fi
 fi
 
+if [[ -z "$REMOTE" ]]; then
+  CUR_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  if [[ -n "$CUR_BRANCH" && "$CUR_BRANCH" != "HEAD" ]]; then
+    REMOTE="$(git config --get "branch.${CUR_BRANCH}.remote" 2>/dev/null || true)"
+  fi
+  REMOTE="${REMOTE:-origin}"
+fi
 REMOTE_URL="$(git remote get-url "$REMOTE" 2>/dev/null || echo "(not configured)")"
 
 echo "========================================"
@@ -168,9 +182,10 @@ echo " WinDiag Pro Release (Rust Single EXE)"
 echo "========================================"
 echo " Current version : ${CURRENT_VER} (from ${CURRENT_SOURCE})"
 echo " Release version : ${NEW_VER} (Manifest ${NEW_FILE_VER})"
-echo " Git tag         : ${NEW_TAG}"
+echo " Git tag         : ${NEW_TAG}$( [[ "$TAG_EXISTS" -eq 1 ]] && echo " (will overwrite existing local tag)" || true )"
 echo " Changelog       : ${CHANGELOG_ACTION}"
 echo " Push remote     : $( [[ "$NO_PUSH" -eq 1 ]] && echo "disabled (--no-push)" || echo "${REMOTE} -> ${REMOTE_URL}" )"
+if [[ "$NO_PUSH" -eq 0 && "$FORCE_PUSH" -eq 1 ]]; then echo " Push mode       : FORCE (--force)"; fi
 if [[ "$DRY_RUN" -eq 1 ]]; then echo " Mode            : DRY RUN (no changes will be made)"; fi
 echo "========================================"
 
@@ -239,14 +254,26 @@ else
 fi
 
 echo "[3/4] Creating annotated git tag ${NEW_TAG}..."
-git tag -a "$NEW_TAG" -m "Release ${NEW_TAG}"
+if [[ "$FORCE_PUSH" -eq 1 ]]; then
+  git tag -f -a "$NEW_TAG" -m "Release ${NEW_TAG}"
+else
+  git tag -a "$NEW_TAG" -m "Release ${NEW_TAG}"
+fi
 
 if [[ "$NO_PUSH" -eq 0 ]]; then
-  echo "[4/4] Pushing commit and tag ${NEW_TAG} to ${REMOTE}..."
-  git push "$REMOTE" HEAD
-  git push "$REMOTE" "$NEW_TAG"
+  if [[ "$FORCE_PUSH" -eq 1 ]]; then
+    echo "[4/4] Force-pushing commit and tag ${NEW_TAG} to ${REMOTE}..."
+    git push --force "$REMOTE" HEAD
+    git push --force "$REMOTE" "$NEW_TAG"
+  else
+    echo "[4/4] Pushing commit and tag ${NEW_TAG} to ${REMOTE}..."
+    git push "$REMOTE" HEAD
+    git push "$REMOTE" "$NEW_TAG"
+  fi
   echo "Done! Tag ${NEW_TAG} pushed to ${REMOTE} (GitHub Actions release triggered)."
 else
+  FORCE_FLAG=""
+  if [[ "$FORCE_PUSH" -eq 1 ]]; then FORCE_FLAG=" --force"; fi
   echo "[4/4] Skipped push (--no-push). Push manually with:"
-  echo "      git push ${REMOTE} HEAD && git push ${REMOTE} ${NEW_TAG}"
+  echo "      git push${FORCE_FLAG} ${REMOTE} HEAD && git push${FORCE_FLAG} ${REMOTE} ${NEW_TAG}"
 fi
